@@ -12,7 +12,7 @@ local Config = {
 	HubName = "Kerr hub",
 	Subtitle = "monochrome ui",
 	LogoUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/ee9e294b-1188-4e15-a17d-e98e53669cdb.jpeg",
-	BackgroundUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/_.jpeg",
+	BackgroundUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/84c485065d54bf8ac5766c7edb25cbee8252a58a/3680eaba4c591ed4aaa8f552b3cff9a0%20(1).mp4",
 	BackgroundTransparency = 0.72,
 }
 
