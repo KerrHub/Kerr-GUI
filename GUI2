@@ -10,7 +10,7 @@ local LocalPlayer = Players.LocalPlayer
 local Config = {
 	FolderName = "Kerr hub",
 	HubName = "Kerr hub",
-	Subtitle = "monochrome ui",
+	Subtitle = "biyxznd",
 	LogoUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/ee9e294b-1188-4e15-a17d-e98e53669cdb.jpeg",
 	BackgroundUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/11566d5c1b4f1b9aa309e3bef5ad6bfa.jpg",
 	BackgroundTransparency = 0.72,
@@ -82,11 +82,14 @@ ScreenGui.IgnoreGuiInset = true
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = parentGui
 
--- Main Window (Obsidian & Crisp Ivory Aesthetic)
+-- Main Window (Obsidian & Crisp Ivory Aesthetic - Expanded Panel Size)
+local PANEL_WIDTH = 960
+local PANEL_HEIGHT = 560
+
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.fromOffset(830, 490)
-MainFrame.Position = UDim2.new(0.5, -415, 0.5, -245)
+MainFrame.Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT)
+MainFrame.Position = UDim2.new(0.5, -math.floor(PANEL_WIDTH / 2), 0.5, -math.floor(PANEL_HEIGHT / 2))
 MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
 MainFrame.BorderSizePixel = 0
 MainFrame.ClipsDescendants = true
@@ -201,6 +204,40 @@ SubtitleLabel.Font = Enum.Font.GothamMedium
 SubtitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 SubtitleLabel.ZIndex = 4
 SubtitleLabel.Parent = TopBar
+
+-- Small Live Search Bar in Top-Right Corner (Left of Close Button)
+local SearchBox = Instance.new("TextBox")
+SearchBox.Name = "SearchBox"
+SearchBox.Size = UDim2.fromOffset(190, 32)
+SearchBox.Position = UDim2.new(1, -246, 0.5, -16)
+SearchBox.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+SearchBox.BackgroundTransparency = 0.15
+SearchBox.BorderSizePixel = 0
+SearchBox.ClearTextOnFocus = false
+SearchBox.PlaceholderText = "SEARCH..."
+SearchBox.PlaceholderColor3 = Color3.fromRGB(135, 135, 144)
+SearchBox.Text = ""
+SearchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SearchBox.TextSize = 11
+SearchBox.Font = Enum.Font.GothamMedium
+SearchBox.TextXAlignment = Enum.TextXAlignment.Left
+SearchBox.ZIndex = 5
+SearchBox.Parent = TopBar
+
+local SearchCorner = Instance.new("UICorner")
+SearchCorner.CornerRadius = UDim.new(0, 8)
+SearchCorner.Parent = SearchBox
+
+local SearchStroke = Instance.new("UIStroke")
+SearchStroke.Color = Color3.fromRGB(255, 255, 255)
+SearchStroke.Transparency = 0.72
+SearchStroke.Thickness = 1
+SearchStroke.Parent = SearchBox
+
+local SearchPadding = Instance.new("UIPadding")
+SearchPadding.PaddingLeft = UDim.new(0, 10)
+SearchPadding.PaddingRight = UDim.new(0, 10)
+SearchPadding.Parent = SearchBox
 
 -- Close ("X") Button in Top Header
 local CloseButton = Instance.new("TextButton")
@@ -325,6 +362,59 @@ ContentLayout.Padding = UDim.new(0, 14)
 ContentLayout.SortOrder = Enum.SortOrder.LayoutOrder
 ContentLayout.Parent = ContentArea
 
+-- Live search filtering helper for elements inside ContentArea
+local function matchesSearchQuery(instanceObj, queryLower)
+	if queryLower == "" then
+		return true
+	end
+
+	local nameLower = string.lower(instanceObj.Name)
+	if string.find(nameLower, queryLower, 1, true) then
+		return true
+	end
+
+	if instanceObj:IsA("TextLabel") or instanceObj:IsA("TextButton") or instanceObj:IsA("TextBox") then
+		if string.find(string.lower(instanceObj.Text), queryLower, 1, true) then
+			return true
+		end
+	end
+
+	for _, desc in ipairs(instanceObj:GetDescendants()) do
+		if desc:IsA("TextLabel") or desc:IsA("TextButton") or desc:IsA("TextBox") then
+			if string.find(string.lower(desc.Text), queryLower, 1, true) then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+local function filterContentElements()
+	local queryLower = string.lower((string.gsub(SearchBox.Text, "^%s*(.-)%s*$", "%1")))
+	for _, child in ipairs(ContentArea:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child.Visible = matchesSearchQuery(child, queryLower)
+		end
+	end
+end
+
+SearchBox.Focused:Connect(function()
+	TweenService:Create(SearchStroke, TweenInfo.new(0.15), { Transparency = 0.25 }):Play()
+end)
+
+SearchBox.FocusLost:Connect(function()
+	TweenService:Create(SearchStroke, TweenInfo.new(0.15), { Transparency = 0.72 }):Play()
+end)
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(filterContentElements)
+
+ContentArea.ChildAdded:Connect(function(child)
+	if child:IsA("GuiObject") then
+		task.defer(filterContentElements)
+	end
+end)
+
 -- Helper to make any GUI element draggable anywhere on screen (Touch + Mouse)
 local function makeDraggable(targetFrame, onTap)
 	local dragging = false
@@ -347,7 +437,7 @@ local function makeDraggable(targetFrame, onTap)
 	end)
 
 	targetFrame.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseMovement) then
+		if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
 			activeInput = input
 		end
 	end)
