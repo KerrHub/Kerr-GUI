@@ -1,0 +1,914 @@
+-- Kerr hub Black & White Aesthetic UI Design (Standalone Luau UI + Customizable FPS/PING/NAME Pill)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Configuration
+local Config = {
+	FolderName = "Kerr hub",
+	HubName = "Kerr hub",
+	Subtitle = "biyxznd",
+	LogoUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/ee9e294b-1188-4e15-a17d-e98e53669cdb.jpeg",
+	BackgroundUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/11566d5c1b4f1b9aa309e3bef5ad6bfa.jpg",
+	BackgroundTransparency = 0.72,
+}
+
+-- Pill HUD Configuration
+local PillConfig = {
+	Enabled = true,
+	ShowName = true,
+	ShowFPS = true,
+	ShowPing = true,
+	CustomName = "", -- Blank defaults to LocalPlayer.DisplayName
+	PillTransparency = 0.22,
+	StrokeTransparency = 0.65,
+	TextScale = 11,
+	DefaultPosition = UDim2.new(0.5, 0, 0, 14),
+}
+
+-- Safe folder creation helper
+local function ensureHubFolder()
+	if typeof(makefolder) == "function" then
+		pcall(function()
+			if not (typeof(isfolder) == "function" and isfolder(Config.FolderName)) then
+				makefolder(Config.FolderName)
+			end
+		end)
+	end
+end
+
+ensureHubFolder()
+
+-- Resolve image URL to a custom asset when supported
+local function resolveImageUrl(url, fileName)
+	if not url or url == "" then
+		return ""
+	end
+	if typeof(getcustomasset) == "function" and typeof(writefile) == "function" and typeof(game.HttpGet) == "function" then
+		local filePath = Config.FolderName .. "/" .. fileName
+		local ok, assetId = pcall(function()
+			local imageBytes = game:HttpGet(url)
+			writefile(filePath, imageBytes)
+			return getcustomasset(filePath)
+		end)
+		if ok and assetId then
+			return assetId
+		end
+	end
+	return url
+end
+
+local ResolvedBrandLogo = resolveImageUrl(Config.LogoUrl, "kerr_hub_logo.jpeg")
+local ResolvedBackground = resolveImageUrl(Config.BackgroundUrl, "kerr_hub_bg.jpeg")
+
+-- Safe GUI parent helper
+local function getGuiParent()
+	if typeof(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and hui then
+			return hui
+		end
+	end
+	local okCore, core = pcall(function()
+		return CoreGui
+	end)
+	if okCore and core then
+		return core
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Remove previous instances if re-executed
+local parentGui = getGuiParent()
+local existing = parentGui:FindFirstChild("KerrHubUI")
+if existing then
+	existing:Destroy()
+end
+
+local existingPill = parentGui:FindFirstChild("KerrHubStatsPillGui")
+if existingPill then
+	existingPill:Destroy()
+end
+
+-- Helper to make any GUI element draggable anywhere on screen (Touch + Mouse)
+local function makeDraggable(targetFrame, onTap)
+	local dragging = false
+	local activeInput = nil
+	local dragStart = nil
+	local startPos = nil
+	local movedDistance = 0
+	local TAP_THRESHOLD = 6
+
+	targetFrame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if not dragging then
+				dragging = true
+				activeInput = input
+				dragStart = input.Position
+				startPos = targetFrame.Position
+				movedDistance = 0
+			end
+		end
+	end)
+
+	targetFrame.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			activeInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == activeInput and dragStart and startPos then
+			local delta = input.Position - dragStart
+			movedDistance = math.max(movedDistance, delta.Magnitude)
+			targetFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if dragging and input == activeInput then
+			local wasTap = movedDistance <= TAP_THRESHOLD
+			dragging = false
+			activeInput = nil
+			if wasTap and typeof(onTap) == "function" then
+				onTap()
+			end
+		end
+	end)
+end
+
+-- ==========================================
+-- CUSTOMIZABLE FPS / PING / NAME PILL HUD
+-- ==========================================
+local PillGui = Instance.new("ScreenGui")
+PillGui.Name = "KerrHubStatsPillGui"
+PillGui.ResetOnSpawn = false
+PillGui.IgnoreGuiInset = true
+PillGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+PillGui.Parent = parentGui
+
+local PillFrame = Instance.new("Frame")
+PillFrame.Name = "StatsPill"
+PillFrame.AnchorPoint = Vector2.new(0.5, 0)
+PillFrame.Position = PillConfig.DefaultPosition
+PillFrame.Size = UDim2.fromOffset(180, 34)
+PillFrame.AutomaticSize = Enum.AutomaticSize.X
+PillFrame.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+PillFrame.BackgroundTransparency = PillConfig.PillTransparency
+PillFrame.BorderSizePixel = 0
+PillFrame.Active = true
+PillFrame.ZIndex = 15
+PillFrame.Parent = PillGui
+
+local PillCorner = Instance.new("UICorner")
+PillCorner.CornerRadius = UDim.new(1, 0)
+PillCorner.Parent = PillFrame
+
+local PillStroke = Instance.new("UIStroke")
+PillStroke.Color = Color3.fromRGB(255, 255, 255)
+PillStroke.Transparency = PillConfig.StrokeTransparency
+PillStroke.Thickness = 1
+PillStroke.Parent = PillFrame
+
+local PillPadding = Instance.new("UIPadding")
+PillPadding.PaddingLeft = UDim.new(0, 14)
+PillPadding.PaddingRight = UDim.new(0, 14)
+PillPadding.Parent = PillFrame
+
+local PillLayout = Instance.new("UIListLayout")
+PillLayout.FillDirection = Enum.FillDirection.Horizontal
+PillLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+PillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+PillLayout.SortOrder = Enum.SortOrder.LayoutOrder
+PillLayout.Padding = UDim.new(0, 6)
+PillLayout.Parent = PillFrame
+
+local AccentDot = Instance.new("Frame")
+AccentDot.Name = "AccentDot"
+AccentDot.LayoutOrder = 1
+AccentDot.Size = UDim2.fromOffset(7, 7)
+AccentDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+AccentDot.BorderSizePixel = 0
+AccentDot.ZIndex = 16
+AccentDot.Parent = PillFrame
+
+local AccentDotCorner = Instance.new("UICorner")
+AccentDotCorner.CornerRadius = UDim.new(1, 0)
+AccentDotCorner.Parent = AccentDot
+
+local function createMetricLabel(name, order, textColor)
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = name
+	lbl.LayoutOrder = order
+	lbl.Size = UDim2.fromOffset(0, 22)
+	lbl.AutomaticSize = Enum.AutomaticSize.X
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = textColor or Color3.fromRGB(255, 255, 255)
+	lbl.TextSize = PillConfig.TextScale
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Center
+	lbl.ZIndex = 16
+	lbl.Parent = PillFrame
+	return lbl
+end
+
+local function createDivider(name, order)
+	local div = Instance.new("TextLabel")
+	div.Name = name
+	div.LayoutOrder = order
+	div.Size = UDim2.fromOffset(0, 22)
+	div.AutomaticSize = Enum.AutomaticSize.X
+	div.BackgroundTransparency = 1
+	div.Text = "|"
+	div.TextColor3 = Color3.fromRGB(140, 140, 148)
+	div.TextSize = PillConfig.TextScale
+	div.Font = Enum.Font.GothamMedium
+	div.ZIndex = 16
+	div.Parent = PillFrame
+	return div
+end
+
+local NameLabel = createMetricLabel("NameLabel", 2, Color3.fromRGB(255, 255, 255))
+local Div1 = createDivider("Div1", 3)
+local FpsLabel = createMetricLabel("FpsLabel", 4, Color3.fromRGB(235, 235, 240))
+local Div2 = createDivider("Div2", 5)
+local PingLabel = createMetricLabel("PingLabel", 6, Color3.fromRGB(235, 235, 240))
+
+local function readPingMs()
+	local pingValue = nil
+
+	pcall(function()
+		local network = Stats:FindFirstChild("Network")
+		if network then
+			local serverStatsItem = network:FindFirstChild("ServerStatsItem")
+			if serverStatsItem then
+				local dataPing = serverStatsItem:FindFirstChild("Data Ping")
+				if dataPing and typeof(dataPing.GetValue) == "function" then
+					pingValue = dataPing:GetValue()
+				end
+			end
+		end
+	end)
+
+	if typeof(pingValue) ~= "number" then
+		pcall(function()
+			local perfStats = Stats:FindFirstChild("PerformanceStats")
+			local pingItem = perfStats and perfStats:FindFirstChild("Ping")
+			if pingItem and typeof(pingItem.GetValue) == "function" then
+				pingValue = pingItem:GetValue()
+			end
+		end)
+	end
+
+	if typeof(pingValue) ~= "number" then
+		pcall(function()
+			if LocalPlayer and typeof(LocalPlayer.GetNetworkPing) == "function" then
+				local rawPing = LocalPlayer:GetNetworkPing()
+				if typeof(rawPing) == "number" then
+					pingValue = rawPing * 1000
+				end
+			end
+		end)
+	end
+
+	if typeof(pingValue) ~= "number" or pingValue ~= pingValue then
+		return 0
+	end
+
+	return math.clamp(math.floor(pingValue + 0.5), 0, 9999)
+end
+
+local function resolveDisplayName()
+	local trimmed = string.gsub(PillConfig.CustomName or "", "^%s*(.-)%s*$", "%1")
+	if trimmed ~= "" then
+		return trimmed
+	end
+	if LocalPlayer then
+		return LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName or LocalPlayer.Name
+	end
+	return "PLAYER"
+end
+
+local function refreshPillAppearance()
+	PillFrame.Visible = PillConfig.Enabled
+	TweenService:Create(PillFrame, TweenInfo.new(0.15), {
+		BackgroundTransparency = math.clamp(PillConfig.PillTransparency, 0, 1),
+	}):Play()
+	TweenService:Create(PillStroke, TweenInfo.new(0.15), {
+		Transparency = math.clamp(PillConfig.StrokeTransparency, 0, 1),
+	}):Play()
+
+	NameLabel.Visible = PillConfig.ShowName
+	FpsLabel.Visible = PillConfig.ShowFPS
+	PingLabel.Visible = PillConfig.ShowPing
+
+	NameLabel.TextSize = PillConfig.TextScale
+	FpsLabel.TextSize = PillConfig.TextScale
+	PingLabel.TextSize = PillConfig.TextScale
+	Div1.TextSize = PillConfig.TextScale
+	Div2.TextSize = PillConfig.TextScale
+
+	NameLabel.Text = string.upper(resolveDisplayName())
+	Div1.Visible = PillConfig.ShowName and (PillConfig.ShowFPS or PillConfig.ShowPing)
+	Div2.Visible = PillConfig.ShowFPS and PillConfig.ShowPing
+end
+
+refreshPillAppearance()
+
+local frameCount = 0
+local elapsedTime = 0
+
+RunService.RenderStepped:Connect(function(dt)
+	if not PillConfig.Enabled then
+		return
+	end
+
+	frameCount += 1
+	elapsedTime += dt
+
+	if elapsedTime >= 0.35 then
+		local fps = math.max(1, math.floor((frameCount / elapsedTime) + 0.5))
+		local ping = readPingMs()
+
+		if PillConfig.ShowFPS then
+			FpsLabel.Text = string.format("%d FPS", fps)
+		end
+
+		if PillConfig.ShowPing then
+			PingLabel.Text = string.format("%d MS", ping)
+		end
+
+		if PillConfig.ShowName then
+			NameLabel.Text = string.upper(resolveDisplayName())
+		end
+
+		frameCount = 0
+		elapsedTime = 0
+	end
+end)
+
+makeDraggable(PillFrame, nil)
+
+local StatsPillAPI = {}
+
+function StatsPillAPI:SetEnabled(state)
+	PillConfig.Enabled = state and true or false
+	refreshPillAppearance()
+end
+
+function StatsPillAPI:SetMetrics(showName, showFps, showPing)
+	if showName ~= nil then PillConfig.ShowName = showName and true or false end
+	if showFps ~= nil then PillConfig.ShowFPS = showFps and true or false end
+	if showPing ~= nil then PillConfig.ShowPing = showPing and true or false end
+	refreshPillAppearance()
+end
+
+function StatsPillAPI:SetCustomName(newName)
+	PillConfig.CustomName = tostring(newName or "")
+	refreshPillAppearance()
+end
+
+function StatsPillAPI:SetTransparency(bgTransp, strokeTransp)
+	if typeof(bgTransp) == "number" then
+		PillConfig.PillTransparency = math.clamp(bgTransp, 0, 1)
+	end
+	if typeof(strokeTransp) == "number" then
+		PillConfig.StrokeTransparency = math.clamp(strokeTransp, 0, 1)
+	end
+	refreshPillAppearance()
+end
+
+function StatsPillAPI:SetTextSize(size)
+	if typeof(size) == "number" then
+		PillConfig.TextScale = math.clamp(math.floor(size), 9, 18)
+		refreshPillAppearance()
+	end
+end
+
+function StatsPillAPI:ResetPosition()
+	PillFrame.AnchorPoint = Vector2.new(0.5, 0)
+	PillFrame.Position = PillConfig.DefaultPosition
+end
+
+-- ==========================================
+-- KERR HUB MAIN UI
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "KerrHubUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = parentGui
+
+-- Main Window (Obsidian & Crisp Ivory Aesthetic - Expanded Panel Size)
+local PANEL_WIDTH = 960
+local PANEL_HEIGHT = 560
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT)
+MainFrame.Position = UDim2.new(0.5, -math.floor(PANEL_WIDTH / 2), 0.5, -math.floor(PANEL_HEIGHT / 2))
+MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 14)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(245, 245, 247)
+MainStroke.Transparency = 0.84
+MainStroke.Thickness = 1
+MainStroke.Parent = MainFrame
+
+-- Custom Background Layer
+local BackgroundImage = Instance.new("ImageLabel")
+BackgroundImage.Name = "BackgroundImage"
+BackgroundImage.Size = UDim2.fromScale(1, 1)
+BackgroundImage.Position = UDim2.fromScale(0, 0)
+BackgroundImage.BackgroundTransparency = 1
+BackgroundImage.BorderSizePixel = 0
+BackgroundImage.Image = ResolvedBackground
+BackgroundImage.ImageColor3 = Color3.fromRGB(220, 220, 225)
+BackgroundImage.ScaleType = Enum.ScaleType.Crop
+BackgroundImage.ZIndex = 0
+BackgroundImage.Parent = MainFrame
+
+local BackgroundCorner = Instance.new("UICorner")
+BackgroundCorner.CornerRadius = UDim.new(0, 14)
+BackgroundCorner.Parent = BackgroundImage
+
+local BackgroundTint = Instance.new("Frame")
+BackgroundTint.Name = "BackgroundTint"
+BackgroundTint.Size = UDim2.fromScale(1, 1)
+BackgroundTint.Position = UDim2.fromScale(0, 0)
+BackgroundTint.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+BackgroundTint.BackgroundTransparency = math.clamp(Config.BackgroundTransparency or 0.72, 0, 1)
+BackgroundTint.BorderSizePixel = 0
+BackgroundTint.ZIndex = 1
+BackgroundTint.Parent = MainFrame
+
+local TintCorner = Instance.new("UICorner")
+TintCorner.CornerRadius = UDim.new(0, 14)
+TintCorner.Parent = BackgroundTint
+
+-- Top Minimalist Header Bar
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 62)
+TopBar.Position = UDim2.fromOffset(0, 0)
+TopBar.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+TopBar.BackgroundTransparency = 0.25
+TopBar.BorderSizePixel = 0
+TopBar.ZIndex = 3
+TopBar.Parent = MainFrame
+
+local TopDivider = Instance.new("Frame")
+TopDivider.Name = "TopDivider"
+TopDivider.Size = UDim2.new(1, 0, 0, 1)
+TopDivider.Position = UDim2.new(0, 0, 1, -1)
+TopDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+TopDivider.BackgroundTransparency = 0.88
+TopDivider.BorderSizePixel = 0
+TopDivider.ZIndex = 4
+TopDivider.Parent = TopBar
+
+local BrandLogo = Instance.new("ImageLabel")
+BrandLogo.Name = "BrandLogo"
+BrandLogo.Size = UDim2.fromOffset(38, 38)
+BrandLogo.Position = UDim2.fromOffset(16, 12)
+BrandLogo.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+BrandLogo.BorderSizePixel = 0
+BrandLogo.Image = ResolvedBrandLogo
+BrandLogo.ScaleType = Enum.ScaleType.Crop
+BrandLogo.ZIndex = 4
+BrandLogo.Parent = TopBar
+
+local BrandLogoCorner = Instance.new("UICorner")
+BrandLogoCorner.CornerRadius = UDim.new(0, 10)
+BrandLogoCorner.Parent = BrandLogo
+
+local BrandLogoStroke = Instance.new("UIStroke")
+BrandLogoStroke.Color = Color3.fromRGB(255, 255, 255)
+BrandLogoStroke.Transparency = 0.45
+BrandLogoStroke.Thickness = 1
+BrandLogoStroke.Parent = BrandLogo
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Name = "TitleLabel"
+TitleLabel.Size = UDim2.fromOffset(260, 22)
+TitleLabel.Position = UDim2.fromOffset(64, 11)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = string.upper(Config.HubName)
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 16
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.ZIndex = 4
+TitleLabel.Parent = TopBar
+
+local SubtitleLabel = Instance.new("TextLabel")
+SubtitleLabel.Name = "SubtitleLabel"
+SubtitleLabel.Size = UDim2.fromOffset(260, 16)
+SubtitleLabel.Position = UDim2.fromOffset(64, 33)
+SubtitleLabel.BackgroundTransparency = 1
+SubtitleLabel.Text = string.upper(Config.Subtitle)
+SubtitleLabel.TextColor3 = Color3.fromRGB(165, 165, 172)
+SubtitleLabel.TextSize = 10
+SubtitleLabel.Font = Enum.Font.GothamMedium
+SubtitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+SubtitleLabel.ZIndex = 4
+SubtitleLabel.Parent = TopBar
+
+-- Small Live Search Bar in Top-Right Corner (Left of Close Button)
+local SearchBox = Instance.new("TextBox")
+SearchBox.Name = "SearchBox"
+SearchBox.Size = UDim2.fromOffset(190, 32)
+SearchBox.Position = UDim2.new(1, -246, 0.5, -16)
+SearchBox.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+SearchBox.BackgroundTransparency = 0.15
+SearchBox.BorderSizePixel = 0
+SearchBox.ClearTextOnFocus = false
+SearchBox.PlaceholderText = "SEARCH..."
+SearchBox.PlaceholderColor3 = Color3.fromRGB(135, 135, 144)
+SearchBox.Text = ""
+SearchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SearchBox.TextSize = 11
+SearchBox.Font = Enum.Font.GothamMedium
+SearchBox.TextXAlignment = Enum.TextXAlignment.Left
+SearchBox.ZIndex = 5
+SearchBox.Parent = TopBar
+
+local SearchCorner = Instance.new("UICorner")
+SearchCorner.CornerRadius = UDim.new(0, 8)
+SearchCorner.Parent = SearchBox
+
+local SearchStroke = Instance.new("UIStroke")
+SearchStroke.Color = Color3.fromRGB(255, 255, 255)
+SearchStroke.Transparency = 0.72
+SearchStroke.Thickness = 1
+SearchStroke.Parent = SearchBox
+
+local SearchPadding = Instance.new("UIPadding")
+SearchPadding.PaddingLeft = UDim.new(0, 10)
+SearchPadding.PaddingRight = UDim.new(0, 10)
+SearchPadding.Parent = SearchBox
+
+-- Close ("X") Button in Top Header
+local CloseButton = Instance.new("TextButton")
+CloseButton.Name = "CloseButton"
+CloseButton.Size = UDim2.fromOffset(32, 32)
+CloseButton.Position = UDim2.new(1, -46, 0.5, -16)
+CloseButton.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+CloseButton.BackgroundTransparency = 0.15
+CloseButton.BorderSizePixel = 0
+CloseButton.Text = "X"
+CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseButton.TextSize = 13
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.AutoButtonColor = true
+CloseButton.ZIndex = 5
+CloseButton.Parent = TopBar
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 8)
+CloseCorner.Parent = CloseButton
+
+local CloseStroke = Instance.new("UIStroke")
+CloseStroke.Color = Color3.fromRGB(255, 255, 255)
+CloseStroke.Transparency = 0.72
+CloseStroke.Thickness = 1
+CloseStroke.Parent = CloseButton
+
+-- Left Slim Monochrome Rail
+local Rail = Instance.new("Frame")
+Rail.Name = "Rail"
+Rail.Size = UDim2.new(0, 168, 1, -63)
+Rail.Position = UDim2.fromOffset(0, 63)
+Rail.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+Rail.BackgroundTransparency = 0.32
+Rail.BorderSizePixel = 0
+Rail.ZIndex = 3
+Rail.Parent = MainFrame
+
+local RailDivider = Instance.new("Frame")
+RailDivider.Name = "RailDivider"
+RailDivider.Size = UDim2.new(0, 1, 1, 0)
+RailDivider.Position = UDim2.new(1, -1, 0, 0)
+RailDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+RailDivider.BackgroundTransparency = 0.88
+RailDivider.BorderSizePixel = 0
+RailDivider.ZIndex = 4
+RailDivider.Parent = Rail
+
+local NavTitle = Instance.new("TextLabel")
+NavTitle.Name = "NavTitle"
+NavTitle.Size = UDim2.new(1, -24, 0, 18)
+NavTitle.Position = UDim2.fromOffset(14, 16)
+NavTitle.BackgroundTransparency = 1
+NavTitle.Text = "INDEX"
+NavTitle.TextColor3 = Color3.fromRGB(130, 130, 138)
+NavTitle.TextSize = 10
+NavTitle.Font = Enum.Font.GothamBold
+NavTitle.TextXAlignment = Enum.TextXAlignment.Left
+NavTitle.ZIndex = 4
+NavTitle.Parent = Rail
+
+local ActiveNavButton = Instance.new("TextButton")
+ActiveNavButton.Name = "MainNav"
+ActiveNavButton.Size = UDim2.new(1, -20, 0, 36)
+ActiveNavButton.Position = UDim2.fromOffset(10, 40)
+ActiveNavButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+ActiveNavButton.BorderSizePixel = 0
+ActiveNavButton.Text = "   MAIN"
+ActiveNavButton.TextColor3 = Color3.fromRGB(10, 10, 12)
+ActiveNavButton.TextSize = 12
+ActiveNavButton.Font = Enum.Font.GothamBold
+ActiveNavButton.TextXAlignment = Enum.TextXAlignment.Left
+ActiveNavButton.AutoButtonColor = false
+ActiveNavButton.ZIndex = 4
+ActiveNavButton.Parent = Rail
+
+local ActiveNavCorner = Instance.new("UICorner")
+ActiveNavCorner.CornerRadius = UDim.new(0, 8)
+ActiveNavCorner.Parent = ActiveNavButton
+
+local ActiveIndicator = Instance.new("Frame")
+ActiveIndicator.Name = "ActiveIndicator"
+ActiveIndicator.Size = UDim2.fromOffset(4, 16)
+ActiveIndicator.Position = UDim2.fromOffset(8, 10)
+ActiveIndicator.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+ActiveIndicator.BorderSizePixel = 0
+ActiveIndicator.ZIndex = 5
+ActiveIndicator.Parent = ActiveNavButton
+
+local IndicatorCorner = Instance.new("UICorner")
+IndicatorCorner.CornerRadius = UDim.new(1, 0)
+IndicatorCorner.Parent = ActiveIndicator
+
+local FooterInfo = Instance.new("TextLabel")
+FooterInfo.Name = "FooterInfo"
+FooterInfo.Size = UDim2.new(1, -24, 0, 42)
+FooterInfo.Position = UDim2.new(0, 12, 1, -54)
+FooterInfo.BackgroundTransparency = 1
+FooterInfo.Text = "BW EDITION\nTOGGLE: RIGHT SHIFT"
+FooterInfo.TextColor3 = Color3.fromRGB(145, 145, 152)
+FooterInfo.TextSize = 10
+FooterInfo.Font = Enum.Font.GothamMedium
+FooterInfo.TextXAlignment = Enum.TextXAlignment.Left
+FooterInfo.ZIndex = 4
+FooterInfo.Parent = Rail
+
+-- Main Workspace Canvas (Ready for custom elements)
+local ContentArea = Instance.new("ScrollingFrame")
+ContentArea.Name = "ContentArea"
+ContentArea.Size = UDim2.new(1, -186, 1, -79)
+ContentArea.Position = UDim2.fromOffset(178, 71)
+ContentArea.BackgroundTransparency = 1
+ContentArea.ScrollBarThickness = 3
+ContentArea.ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255)
+ContentArea.CanvasSize = UDim2.new(0, 0, 0, 0)
+ContentArea.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ContentArea.ZIndex = 3
+ContentArea.Parent = MainFrame
+
+local ContentLayout = Instance.new("UIListLayout")
+ContentLayout.Padding = UDim.new(0, 14)
+ContentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ContentLayout.Parent = ContentArea
+
+-- Stats Pill Customizer Card inside ContentArea
+local function buildPillCustomizerCard(parent, pillApi)
+	local Card = Instance.new("Frame")
+	Card.Name = "StatsPillCustomizer"
+	Card.LayoutOrder = 1
+	Card.Size = UDim2.new(1, -10, 0, 142)
+	Card.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+	Card.BackgroundTransparency = 0.25
+	Card.BorderSizePixel = 0
+	Card.ZIndex = 4
+	Card.Parent = parent
+
+	local CardCorner = Instance.new("UICorner")
+	CardCorner.CornerRadius = UDim.new(0, 10)
+	CardCorner.Parent = Card
+
+	local CardStroke = Instance.new("UIStroke")
+	CardStroke.Color = Color3.fromRGB(255, 255, 255)
+	CardStroke.Transparency = 0.82
+	CardStroke.Thickness = 1
+	CardStroke.Parent = Card
+
+	local Title = Instance.new("TextLabel")
+	Title.Name = "CardTitle"
+	Title.Size = UDim2.new(1, -24, 0, 20)
+	Title.Position = UDim2.fromOffset(12, 10)
+	Title.BackgroundTransparency = 1
+	Title.Text = "STATS PILL CUSTOMIZER"
+	Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	Title.TextSize = 12
+	Title.Font = Enum.Font.GothamBold
+	Title.TextXAlignment = Enum.TextXAlignment.Left
+	Title.ZIndex = 5
+	Title.Parent = Card
+
+	local NameInput = Instance.new("TextBox")
+	NameInput.Name = "CustomNameInput"
+	NameInput.Size = UDim2.new(0.54, -16, 0, 32)
+	NameInput.Position = UDim2.fromOffset(12, 36)
+	NameInput.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+	NameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+	NameInput.PlaceholderText = "CUSTOM NAME (BLANK = DISPLAY NAME)"
+	NameInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 138)
+	NameInput.Text = ""
+	NameInput.ClearTextOnFocus = false
+	NameInput.TextSize = 11
+	NameInput.Font = Enum.Font.GothamMedium
+	NameInput.TextXAlignment = Enum.TextXAlignment.Left
+	NameInput.ZIndex = 5
+	NameInput.Parent = Card
+
+	Instance.new("UICorner", NameInput).CornerRadius = UDim.new(0, 7)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = NameInput
+
+	NameInput:GetPropertyChangedSignal("Text"):Connect(function()
+		pillApi:SetCustomName(NameInput.Text)
+	end)
+
+	local ResetBtn = Instance.new("TextButton")
+	ResetBtn.Name = "ResetPillPosButton"
+	ResetBtn.Size = UDim2.new(0.44, -12, 0, 32)
+	ResetBtn.Position = UDim2.new(0.56, 0, 0, 36)
+	ResetBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	ResetBtn.TextColor3 = Color3.fromRGB(10, 10, 12)
+	ResetBtn.Text = "RESET PILL POS"
+	ResetBtn.TextSize = 11
+	ResetBtn.Font = Enum.Font.GothamBold
+	ResetBtn.ZIndex = 5
+	ResetBtn.Parent = Card
+
+	Instance.new("UICorner", ResetBtn).CornerRadius = UDim.new(0, 7)
+	ResetBtn.MouseButton1Click:Connect(function()
+		pillApi:ResetPosition()
+	end)
+
+	local toggles = {
+		{ Label = "NAME", Key = "ShowName" },
+		{ Label = "FPS", Key = "ShowFPS" },
+		{ Label = "PING", Key = "ShowPing" },
+		{ Label = "PILL", Key = "Enabled" },
+	}
+
+	local stateMap = {
+		ShowName = true,
+		ShowFPS = true,
+		ShowPing = true,
+		Enabled = true,
+	}
+
+	for idx, item in ipairs(toggles) do
+		local btn = Instance.new("TextButton")
+		btn.Name = "Toggle" .. item.Label
+		btn.Size = UDim2.new(0.25, -12, 0, 32)
+		btn.Position = UDim2.new((idx - 1) * 0.25, 12, 0, 84)
+		btn.Text = item.Label .. ": ON"
+		btn.TextSize = 11
+		btn.Font = Enum.Font.GothamBold
+		btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		btn.TextColor3 = Color3.fromRGB(10, 10, 12)
+		btn.ZIndex = 5
+		btn.Parent = Card
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+		btn.MouseButton1Click:Connect(function()
+			stateMap[item.Key] = not stateMap[item.Key]
+			local active = stateMap[item.Key]
+			btn.Text = item.Label .. (active and ": ON" or ": OFF")
+			btn.BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(26, 26, 30)
+			btn.TextColor3 = active and Color3.fromRGB(10, 10, 12) or Color3.fromRGB(170, 170, 178)
+
+			if item.Key == "Enabled" then
+				pillApi:SetEnabled(active)
+			else
+				pillApi:SetMetrics(stateMap.ShowName, stateMap.ShowFPS, stateMap.ShowPing)
+			end
+		end)
+	end
+end
+
+buildPillCustomizerCard(ContentArea, StatsPillAPI)
+
+-- Live search filtering helper for elements inside ContentArea
+local function matchesSearchQuery(instanceObj, queryLower)
+	if queryLower == "" then
+		return true
+	end
+
+	local nameLower = string.lower(instanceObj.Name)
+	if string.find(nameLower, queryLower, 1, true) then
+		return true
+	end
+
+	if instanceObj:IsA("TextLabel") or instanceObj:IsA("TextButton") or instanceObj:IsA("TextBox") then
+		if string.find(string.lower(instanceObj.Text), queryLower, 1, true) then
+			return true
+		end
+	end
+
+	for _, desc in ipairs(instanceObj:GetDescendants()) do
+		if desc:IsA("TextLabel") or desc:IsA("TextButton") or desc:IsA("TextBox") then
+			if string.find(string.lower(desc.Text), queryLower, 1, true) then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+local function filterContentElements()
+	local queryLower = string.lower((string.gsub(SearchBox.Text, "^%s*(.-)%s*$", "%1")))
+	for _, child in ipairs(ContentArea:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child.Visible = matchesSearchQuery(child, queryLower)
+		end
+	end
+end
+
+SearchBox.Focused:Connect(function()
+	TweenService:Create(SearchStroke, TweenInfo.new(0.15), { Transparency = 0.25 }):Play()
+end)
+
+SearchBox.FocusLost:Connect(function()
+	TweenService:Create(SearchStroke, TweenInfo.new(0.15), { Transparency = 0.72 }):Play()
+end)
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(filterContentElements)
+
+ContentArea.ChildAdded:Connect(function(child)
+	if child:IsA("GuiObject") then
+		task.defer(filterContentElements)
+	end
+end)
+
+-- Draggable Floating Toggle Button (Touch + Mouse) with Custom Logo
+local FloatingToggle = Instance.new("ImageButton")
+FloatingToggle.Name = "FloatingToggle"
+FloatingToggle.Size = UDim2.fromOffset(54, 54)
+FloatingToggle.Position = UDim2.new(0, 20, 0.5, -27)
+FloatingToggle.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+FloatingToggle.BorderSizePixel = 0
+FloatingToggle.Image = ResolvedBrandLogo
+FloatingToggle.ScaleType = Enum.ScaleType.Crop
+FloatingToggle.AutoButtonColor = false
+FloatingToggle.Active = true
+FloatingToggle.ZIndex = 20
+FloatingToggle.Parent = ScreenGui
+
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(0, 14)
+ToggleCorner.Parent = FloatingToggle
+
+local ToggleStroke = Instance.new("UIStroke")
+ToggleStroke.Color = Color3.fromRGB(255, 255, 255)
+ToggleStroke.Transparency = 0.2
+ToggleStroke.Thickness = 1.5
+ToggleStroke.Parent = FloatingToggle
+
+local function setHubVisible(state)
+	MainFrame.Visible = state
+	local targetTransp = state and 0.2 or 0.75
+	TweenService:Create(ToggleStroke, TweenInfo.new(0.18), { Transparency = targetTransp }):Play()
+end
+
+CloseButton.MouseButton1Click:Connect(function()
+	setHubVisible(false)
+end)
+
+makeDraggable(MainFrame, nil)
+makeDraggable(FloatingToggle, function()
+	setHubVisible(not MainFrame.Visible)
+end)
+
+-- Toggle visibility with RightShift
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+		setHubVisible(not MainFrame.Visible)
+	end
+end)
