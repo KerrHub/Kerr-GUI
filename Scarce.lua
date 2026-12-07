@@ -14,9 +14,9 @@ local lp = plrs.LocalPlayer
 -- ----------------------------------------------------------- //
 local hs = game:GetService("HttpService")
 -- ----------------------------------------------------------- //
-local spaceimg = "https://raw.githubusercontent.com/holymolyaaa/Scarce-UI-lib/refs/heads/main/Themes/space%20black.jpg"
+local spaceimg = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/25880d5d2c1051f65eaaded0bbf6e672.jpg"
 -- ----------------------------------------------------------- //
-local inoimg = "https://raw.githubusercontent.com/holymolyaaa/Scarce-UI-lib/refs/heads/main/Themes/Inoitoh.png"
+local inoimg = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/3f9700f20bb18a34a2d2eefd2a47b602.jpg"
 -- ----------------------------------------------------------- //
 local function geticon()
     local name = "ScarceIcon.png"
