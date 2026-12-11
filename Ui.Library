@@ -1,10 +1,16 @@
--- Kerr Hub UI Library (Settings Tab Only + Live Colour Changer + Search + Round Toggle + Mobile/PC Grip)
+-- Kerr Hub UI Library (Modern Toggle & Slider + Menu Open/Close Animation + Auto Icons + Config System)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
+
+local DEFAULT_TOGGLE_IMAGE_URL = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/ee9e294b-1188-4e15-a17d-e98e53669cdb.jpeg"
+local DEFAULT_CONFIG_FOLDER = "KerrHub_Configs"
+local MEMORY_CONFIG_STORE = {}
+local CUSTOM_IMAGE_CACHE = {}
 
 local function getParentGui()
 	local okGetHui, hui = pcall(function()
@@ -24,56 +30,314 @@ local function getParentGui()
 	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
+local function sanitizeConfigName(name)
+	local clean = tostring(name or "default")
+	clean = string.gsub(clean, "^%s+", "")
+	clean = string.gsub(clean, "%s+$", "")
+	clean = string.gsub(clean, "[^%w_%-]", "_")
+	if clean == "" then
+		clean = "default"
+	end
+	return clean
+end
+
+local function hasFileIO()
+	return typeof(writefile) == "function"
+		and typeof(readfile) == "function"
+		and typeof(isfile) == "function"
+end
+
+local function ensureFolder(folderPath)
+	if typeof(makefolder) == "function" and typeof(isfolder) == "function" then
+		pcall(function()
+			if not isfolder(folderPath) then
+				makefolder(folderPath)
+			end
+		end)
+	end
+end
+
+local function getConfigFilePath(folderPath, configName)
+	return folderPath .. "/" .. sanitizeConfigName(configName) .. ".json"
+end
+
+local function configExists(folderPath, configName)
+	local safeName = sanitizeConfigName(configName)
+	if MEMORY_CONFIG_STORE[folderPath] and MEMORY_CONFIG_STORE[folderPath][safeName] ~= nil then
+		return true
+	end
+	if hasFileIO() then
+		local filePath = getConfigFilePath(folderPath, safeName)
+		local okExists, exists = pcall(isfile, filePath)
+		if okExists and exists then
+			return true
+		end
+	end
+	return false
+end
+
+local function writeConfigData(folderPath, configName, dataTable)
+	local safeName = sanitizeConfigName(configName)
+	local encoded = HttpService:JSONEncode(dataTable)
+
+	MEMORY_CONFIG_STORE[folderPath] = MEMORY_CONFIG_STORE[folderPath] or {}
+	MEMORY_CONFIG_STORE[folderPath][safeName] = encoded
+
+	if hasFileIO() then
+		ensureFolder(folderPath)
+		local ok = pcall(function()
+			writefile(getConfigFilePath(folderPath, safeName), encoded)
+		end)
+		return ok
+	end
+
+	return true
+end
+
+local function readConfigData(folderPath, configName)
+	local safeName = sanitizeConfigName(configName)
+	local rawJson = nil
+
+	if hasFileIO() then
+		local filePath = getConfigFilePath(folderPath, safeName)
+		local okExists, exists = pcall(isfile, filePath)
+		if okExists and exists then
+			local okRead, content = pcall(readfile, filePath)
+			if okRead and type(content) == "string" then
+				rawJson = content
+			end
+		end
+	end
+
+	if not rawJson and MEMORY_CONFIG_STORE[folderPath] then
+		rawJson = MEMORY_CONFIG_STORE[folderPath][safeName]
+	end
+
+	if type(rawJson) ~= "string" or rawJson == "" then
+		return nil
+	end
+
+	local okDecode, decoded = pcall(function()
+		return HttpService:JSONDecode(rawJson)
+	end)
+	if okDecode and type(decoded) == "table" then
+		return decoded
+	end
+
+	return nil
+end
+
+local function deleteConfigData(folderPath, configName)
+	local safeName = sanitizeConfigName(configName)
+
+	if MEMORY_CONFIG_STORE[folderPath] then
+		MEMORY_CONFIG_STORE[folderPath][safeName] = nil
+	end
+
+	if hasFileIO() and typeof(delfile) == "function" then
+		local filePath = getConfigFilePath(folderPath, safeName)
+		local okExists, exists = pcall(isfile, filePath)
+		if okExists and exists then
+			pcall(delfile, filePath)
+		end
+	end
+end
+
+local function listSavedConfigs(folderPath)
+	local found = {}
+	local seen = {}
+
+	local function addName(rawName)
+		local clean = sanitizeConfigName(rawName)
+		if clean ~= "" and not seen[clean] then
+			seen[clean] = true
+			table.insert(found, clean)
+		end
+	end
+
+	if MEMORY_CONFIG_STORE[folderPath] then
+		for cfgName, _ in pairs(MEMORY_CONFIG_STORE[folderPath]) do
+			addName(cfgName)
+		end
+	end
+
+	if hasFileIO() and typeof(listfiles) == "function" then
+		ensureFolder(folderPath)
+		local okList, files = pcall(listfiles, folderPath)
+		if okList and type(files) == "table" then
+			for _, fullPath in ipairs(files) do
+				local fileName = string.match(tostring(fullPath), "([^/\\]+)$") or tostring(fullPath)
+				local baseName = string.match(fileName, "^(.+)%.json$")
+				if baseName then
+					addName(baseName)
+				end
+			end
+		end
+	end
+
+	table.sort(found)
+	if #found == 0 then
+		table.insert(found, "default")
+	end
+	return found
+end
+
+local function loadCustomImage(imageSource)
+	if type(imageSource) ~= "string" or imageSource == "" then
+		return nil
+	end
+
+	if CUSTOM_IMAGE_CACHE[imageSource] then
+		return CUSTOM_IMAGE_CACHE[imageSource]
+	end
+
+	if string.match(imageSource, "^rbxassetid://") or string.match(imageSource, "^rbxasset://") then
+		CUSTOM_IMAGE_CACHE[imageSource] = imageSource
+		return imageSource
+	end
+
+	if string.match(imageSource, "^https?://") then
+		local ok, asset = pcall(function()
+			if typeof(getcustomasset) == "function" and typeof(writefile) == "function" and typeof(game.HttpGet) == "function" then
+				local ext = string.match(imageSource, "%.([%w]+)$") or "jpg"
+				local hash = tostring(math.abs(string.len(imageSource) * 97 + string.byte(imageSource, 1) * 31))
+				local fileName = "KerrHub_Asset_" .. hash .. "." .. ext
+				local body = game:HttpGet(imageSource)
+				if type(body) == "string" and #body > 0 then
+					writefile(fileName, body)
+					return getcustomasset(fileName)
+				end
+			end
+			return nil
+		end)
+		if ok and asset then
+			CUSTOM_IMAGE_CACHE[imageSource] = asset
+			return asset
+		end
+	end
+
+	return nil
+end
+
 local Theme = {
-	Background = Color3.fromRGB(16, 17, 22),
-	Sidebar = Color3.fromRGB(21, 23, 30),
-	Card = Color3.fromRGB(27, 29, 38),
-	CardHover = Color3.fromRGB(33, 36, 47),
-	Stroke = Color3.fromRGB(42, 46, 60),
-	Accent = Color3.fromRGB(99, 102, 241),
-	Text = Color3.fromRGB(240, 242, 248),
-	SubText = Color3.fromRGB(150, 156, 175),
-	ToggleOff = Color3.fromRGB(52, 56, 72),
-}
-
-local AccentPresets = {
-	Indigo = Color3.fromRGB(99, 102, 241),
-	Cyan = Color3.fromRGB(34, 211, 238),
-	Emerald = Color3.fromRGB(16, 185, 129),
-	Rose = Color3.fromRGB(244, 63, 94),
-	Amber = Color3.fromRGB(245, 158, 11),
-	Violet = Color3.fromRGB(168, 85, 247),
-}
-
-local SurfacePresets = {
-	Midnight = {
-		Background = Color3.fromRGB(16, 17, 22),
-		Sidebar = Color3.fromRGB(21, 23, 30),
-		Card = Color3.fromRGB(27, 29, 38),
-		CardHover = Color3.fromRGB(33, 36, 47),
-		Stroke = Color3.fromRGB(42, 46, 60),
-		ToggleOff = Color3.fromRGB(52, 56, 72),
-	},
-	Obsidian = {
-		Background = Color3.fromRGB(12, 12, 14),
-		Sidebar = Color3.fromRGB(17, 17, 20),
-		Card = Color3.fromRGB(24, 24, 29),
-		CardHover = Color3.fromRGB(31, 31, 38),
-		Stroke = Color3.fromRGB(40, 40, 48),
-		ToggleOff = Color3.fromRGB(48, 48, 58),
-	},
-	Slate = {
-		Background = Color3.fromRGB(15, 23, 42),
-		Sidebar = Color3.fromRGB(20, 30, 54),
-		Card = Color3.fromRGB(30, 41, 59),
-		CardHover = Color3.fromRGB(39, 53, 76),
-		Stroke = Color3.fromRGB(51, 65, 85),
-		ToggleOff = Color3.fromRGB(71, 85, 105),
-	},
+	Background = Color3.fromRGB(15, 17, 23),
+	Sidebar = Color3.fromRGB(20, 23, 31),
+	Card = Color3.fromRGB(26, 30, 40),
+	CardHover = Color3.fromRGB(32, 37, 49),
+	Stroke = Color3.fromRGB(43, 49, 65),
+	Accent = Color3.fromRGB(56, 189, 248),
+	AccentSoft = Color3.fromRGB(24, 68, 92),
+	Text = Color3.fromRGB(248, 250, 252),
+	SubText = Color3.fromRGB(148, 156, 178),
+	ToggleOff = Color3.fromRGB(48, 54, 70),
 }
 
 local Library = {}
 Library.__index = Library
+
+local SHEET_ID = "rbxassetid://3926305904"
+local SHEET_7971 = "rbxassetid://3926307971"
+
+Library.Icons = {
+	search = { Image = SHEET_ID, RectOffset = Vector2.new(964, 324), RectSize = Vector2.new(36, 36) },
+	combat = { Image = SHEET_ID, RectOffset = Vector2.new(364, 324), RectSize = Vector2.new(36, 36) },
+	weapon = { Image = SHEET_ID, RectOffset = Vector2.new(364, 324), RectSize = Vector2.new(36, 36) },
+	aim = { Image = SHEET_ID, RectOffset = Vector2.new(364, 324), RectSize = Vector2.new(36, 36) },
+	settings = { Image = SHEET_ID, RectOffset = Vector2.new(324, 124), RectSize = Vector2.new(36, 36) },
+	config = { Image = SHEET_ID, RectOffset = Vector2.new(444, 204), RectSize = Vector2.new(36, 36) },
+	save = { Image = SHEET_ID, RectOffset = Vector2.new(444, 204), RectSize = Vector2.new(36, 36) },
+	load = { Image = SHEET_ID, RectOffset = Vector2.new(924, 364), RectSize = Vector2.new(36, 36) },
+	delete = { Image = SHEET_ID, RectOffset = Vector2.new(924, 204), RectSize = Vector2.new(36, 36) },
+	movement = { Image = SHEET_7971, RectOffset = Vector2.new(804, 44), RectSize = Vector2.new(36, 36) },
+	speed = { Image = SHEET_7971, RectOffset = Vector2.new(804, 44), RectSize = Vector2.new(36, 36) },
+	visual = { Image = SHEET_ID, RectOffset = Vector2.new(884, 244), RectSize = Vector2.new(36, 36) },
+	esp = { Image = SHEET_ID, RectOffset = Vector2.new(884, 244), RectSize = Vector2.new(36, 36) },
+	teleport = { Image = SHEET_ID, RectOffset = Vector2.new(804, 204), RectSize = Vector2.new(36, 36) },
+	player = { Image = SHEET_ID, RectOffset = Vector2.new(804, 204), RectSize = Vector2.new(36, 36) },
+	input = { Image = SHEET_ID, RectOffset = Vector2.new(324, 44), RectSize = Vector2.new(36, 36) },
+	toggle = { Image = SHEET_ID, RectOffset = Vector2.new(124, 204), RectSize = Vector2.new(36, 36) },
+	slider = { Image = SHEET_ID, RectOffset = Vector2.new(4, 204), RectSize = Vector2.new(36, 36) },
+	dropdown = { Image = SHEET_ID, RectOffset = Vector2.new(84, 204), RectSize = Vector2.new(36, 36) },
+	keybind = { Image = SHEET_ID, RectOffset = Vector2.new(324, 44), RectSize = Vector2.new(36, 36) },
+	button = { Image = SHEET_ID, RectOffset = Vector2.new(764, 244), RectSize = Vector2.new(36, 36) },
+	default = { Image = SHEET_ID, RectOffset = Vector2.new(764, 244), RectSize = Vector2.new(36, 36) },
+}
+
+local KEYWORD_TO_ICON = {
+	{ pattern = "combat", icon = "combat" },
+	{ pattern = "fight", icon = "combat" },
+	{ pattern = "attack", icon = "combat" },
+	{ pattern = "aim", icon = "aim" },
+	{ pattern = "gun", icon = "weapon" },
+	{ pattern = "weapon", icon = "weapon" },
+	{ pattern = "kill", icon = "combat" },
+	{ pattern = "setting", icon = "settings" },
+	{ pattern = "config", icon = "config" },
+	{ pattern = "save", icon = "save" },
+	{ pattern = "load", icon = "load" },
+	{ pattern = "delete", icon = "delete" },
+	{ pattern = "move", icon = "movement" },
+	{ pattern = "walk", icon = "speed" },
+	{ pattern = "speed", icon = "speed" },
+	{ pattern = "fly", icon = "movement" },
+	{ pattern = "visual", icon = "visual" },
+	{ pattern = "esp", icon = "esp" },
+	{ pattern = "tp", icon = "teleport" },
+	{ pattern = "teleport", icon = "teleport" },
+	{ pattern = "player", icon = "player" },
+	{ pattern = "search", icon = "search" },
+}
+
+function Library:RegisterIcon(iconName, spec)
+	if type(iconName) ~= "string" or iconName == "" then
+		return
+	end
+	local cleanKey = string.lower(iconName)
+	if type(spec) == "table" then
+		Library.Icons[cleanKey] = {
+			Image = spec.Image or SHEET_ID,
+			RectOffset = spec.RectOffset or Vector2.zero,
+			RectSize = spec.RectSize or Vector2.zero,
+		}
+	elseif type(spec) == "string" then
+		Library.Icons[cleanKey] = {
+			Image = spec,
+			RectOffset = Vector2.zero,
+			RectSize = Vector2.zero,
+		}
+	end
+end
+
+local function resolveIconSpec(explicitIcon, labelText, fallbackKind)
+	local candidate = type(explicitIcon) == "string" and explicitIcon ~= "" and explicitIcon or nil
+
+	if candidate then
+		local lower = string.lower(candidate)
+		if Library.Icons[lower] then
+			return Library.Icons[lower]
+		end
+		if string.match(candidate, "^rbxassetid://") or string.match(candidate, "^rbxasset://") or string.match(candidate, "^https?://") then
+			return {
+				Image = candidate,
+				RectOffset = Vector2.zero,
+				RectSize = Vector2.zero,
+			}
+		end
+	end
+
+	local textLower = string.lower(tostring(candidate or labelText or ""))
+	for _, rule in ipairs(KEYWORD_TO_ICON) do
+		if string.find(textLower, rule.pattern, 1, true) then
+			return Library.Icons[rule.icon]
+		end
+	end
+
+	if fallbackKind and Library.Icons[string.lower(fallbackKind)] then
+		return Library.Icons[string.lower(fallbackKind)]
+	end
+
+	return Library.Icons.default
+end
 
 local function create(className, props, children)
 	local inst = Instance.new(className)
@@ -84,6 +348,27 @@ local function create(className, props, children)
 		child.Parent = inst
 	end
 	return inst
+end
+
+local function applyIconToImageLabel(imgLabel, iconSpec, activeColor)
+	if not imgLabel or not iconSpec then
+		return
+	end
+
+	local resolvedImage = loadCustomImage(iconSpec.Image) or iconSpec.Image
+	imgLabel.Image = resolvedImage or ""
+
+	if iconSpec.RectSize and (iconSpec.RectSize.X > 0 or iconSpec.RectSize.Y > 0) then
+		imgLabel.ImageRectOffset = iconSpec.RectOffset or Vector2.zero
+		imgLabel.ImageRectSize = iconSpec.RectSize
+	else
+		imgLabel.ImageRectOffset = Vector2.zero
+		imgLabel.ImageRectSize = Vector2.zero
+	end
+
+	if activeColor then
+		imgLabel.ImageColor3 = activeColor
+	end
 end
 
 local function corner(radius)
@@ -100,6 +385,19 @@ local function stroke(color, thickness, transparency)
 		Transparency = transparency or 0,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	})
+end
+
+local function formatBrandTitle(rawTitle)
+	local clean = tostring(rawTitle or "Kerr Hub")
+	local firstWord, rest = string.match(clean, "^(%S+)%s*(.*)$")
+	if firstWord and rest and rest ~= "" then
+		return string.format(
+			'<font color="#38BDF8"><b>%s</b></font><font color="#F8FAFC"><b> %s</b></font>',
+			firstWord,
+			rest
+		)
+	end
+	return string.format('<font color="#38BDF8"><b>%s</b></font>', clean)
 end
 
 local function makeDraggable(dragHandle, targetFrame, onTap)
@@ -191,8 +489,12 @@ end
 function Library:CreateWindow(options)
 	options = options or {}
 	local titleText = options.Title or "Kerr Hub"
-	local subtitleText = options.Subtitle or "wtf.biyxznd"
+	local subtitleText = options.Subtitle or ""
 	local toggleKey = options.ToggleKey or Enum.KeyCode.RightShift
+	local toggleImageSource = options.ToggleImage or DEFAULT_TOGGLE_IMAGE_URL
+	local configFolder = sanitizeConfigName(options.ConfigFolder or DEFAULT_CONFIG_FOLDER)
+	local autoLoadEnabled = options.AutoLoadConfig ~= false
+	local startupConfigName = sanitizeConfigName(options.StartupConfigName or "default")
 	local baseSize = options.Size or UDim2.fromOffset(580, 380)
 	local minSize = options.MinSize or Vector2.new(380, 250)
 	local maxSize = options.MaxSize or Vector2.new(860, 620)
@@ -210,26 +512,42 @@ function Library:CreateWindow(options)
 		Parent = parentGui,
 	})
 
+	local resolvedToggleAsset = loadCustomImage(toggleImageSource)
+
+	local toggleStroke = stroke(Theme.Accent, 2, 0.1)
 	local toggleButton = create("TextButton", {
 		Name = "RoundToggleButton",
-		Text = "KH",
-		Font = Enum.Font.GothamBlack,
-		TextSize = 16,
+		Text = resolvedToggleAsset and "" or "KH",
+		Font = Enum.Font.FredokaOne,
+		TextSize = 17,
 		TextColor3 = Theme.Text,
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0.05,
-		Size = UDim2.fromOffset(52, 52),
-		Position = UDim2.new(0, 18, 0.5, -26),
+		Size = UDim2.fromOffset(54, 54),
+		Position = UDim2.new(0, 18, 0.5, -27),
 		ZIndex = 30,
 		Active = true,
 		AutoButtonColor = false,
+		ClipsDescendants = true,
 		Parent = screenGui,
 	}, {
 		corner("round"),
-		stroke(Theme.Accent, 2, 0.1),
+		toggleStroke,
 	})
 
-	local toggleStroke = toggleButton:FindFirstChildOfClass("UIStroke")
+	if resolvedToggleAsset then
+		create("ImageLabel", {
+			Name = "CustomLogo",
+			Image = resolvedToggleAsset,
+			ScaleType = Enum.ScaleType.Crop,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 31,
+			Parent = toggleButton,
+		}, {
+			corner("round"),
+		})
+	end
 
 	local mainFrame = create("Frame", {
 		Name = "MainFrame",
@@ -238,13 +556,17 @@ function Library:CreateWindow(options)
 		BackgroundColor3 = Theme.Background,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
+		Visible = true,
 		Parent = screenGui,
 	}, {
 		corner(12),
 		stroke(Theme.Stroke, 1, 0),
 	})
 
-	local mainStroke = mainFrame:FindFirstChildOfClass("UIStroke")
+	local mainScale = create("UIScale", {
+		Scale = 1,
+		Parent = mainFrame,
+	})
 
 	-- Top Header
 	local header = create("Frame", {
@@ -258,7 +580,7 @@ function Library:CreateWindow(options)
 		corner(12),
 	})
 
-	local headerBottomFill = create("Frame", {
+	create("Frame", {
 		Size = UDim2.new(1, 0, 0, 12),
 		Position = UDim2.fromOffset(0, 36),
 		BackgroundColor3 = Theme.Sidebar,
@@ -266,31 +588,36 @@ function Library:CreateWindow(options)
 		Parent = header,
 	})
 
-	local titleLabel = create("TextLabel", {
-		Text = titleText,
-		Font = Enum.Font.GothamBold,
-		TextSize = 15,
-		TextColor3 = Theme.Text,
+	local hasSubtitle = subtitleText ~= ""
+
+	create("TextLabel", {
+		RichText = true,
+		Text = formatBrandTitle(titleText),
+		Font = Enum.Font.FredokaOne,
+		TextSize = 18,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = hasSubtitle and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 8),
-		Size = UDim2.new(0.45, 0, 0, 18),
+		Position = hasSubtitle and UDim2.fromOffset(16, 7) or UDim2.fromOffset(16, 0),
+		Size = hasSubtitle and UDim2.new(0.45, 0, 0, 20) or UDim2.new(0.45, 0, 1, 0),
 		Parent = header,
 	})
 
-	local subtitleLabel = create("TextLabel", {
-		Text = subtitleText,
-		Font = Enum.Font.Gotham,
-		TextSize = 11,
-		TextColor3 = Theme.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 25),
-		Size = UDim2.new(0.45, 0, 0, 14),
-		Parent = header,
-	})
+	if hasSubtitle then
+		create("TextLabel", {
+			Text = subtitleText,
+			Font = Enum.Font.Gotham,
+			TextSize = 11,
+			TextColor3 = Theme.SubText,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(16, 26),
+			Size = UDim2.new(0.45, 0, 0, 14),
+			Parent = header,
+		})
+	end
 
-	-- Search Bar with Vector Magnifying Glass Icon
+	-- Search Bar with Icon System
 	local searchBoxFrame = create("Frame", {
 		Name = "SearchBar",
 		BackgroundColor3 = Theme.Card,
@@ -302,19 +629,14 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
-	local searchStroke = searchBoxFrame:FindFirstChildOfClass("UIStroke")
-
 	local searchIcon = create("ImageLabel", {
 		Name = "SearchIcon",
-		Image = "rbxassetid://3926305904",
-		ImageRectOffset = Vector2.new(964, 324),
-		ImageRectSize = Vector2.new(36, 36),
-		ImageColor3 = Theme.SubText,
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(7, 6),
 		Size = UDim2.fromOffset(15, 15),
 		Parent = searchBoxFrame,
 	})
+	applyIconToImageLabel(searchIcon, resolveIconSpec("search", "Search", "search"), Theme.SubText)
 
 	local searchInput = create("TextBox", {
 		Name = "SearchInput",
@@ -347,22 +669,63 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
-	local closeStroke = closeBtn:FindFirstChildOfClass("UIStroke")
+	local isMenuOpen = true
+	local animToken = 0
 
 	local function setWindowVisible(isVisible)
-		mainFrame.Visible = not not isVisible
-		TweenService:Create(toggleButton, TweenInfo.new(0.15), {
-			BackgroundColor3 = mainFrame.Visible and Theme.Sidebar or Theme.Accent,
+		local targetOpen = not not isVisible
+		if isMenuOpen == targetOpen and mainFrame.Visible == targetOpen then
+			return
+		end
+		isMenuOpen = targetOpen
+		animToken = animToken + 1
+		local currentToken = animToken
+
+		TweenService:Create(toggleButton, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundColor3 = isMenuOpen and Theme.Sidebar or Theme.AccentSoft,
+			Size = isMenuOpen and UDim2.fromOffset(54, 54) or UDim2.fromOffset(58, 58),
 		}):Play()
+		TweenService:Create(toggleStroke, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Color = isMenuOpen and Theme.Accent or Theme.Text,
+			Thickness = isMenuOpen and 2 or 2.5,
+		}):Play()
+
+		if isMenuOpen then
+			mainFrame.Visible = true
+			mainFrame.BackgroundTransparency = 0.65
+			mainScale.Scale = 0.92
+			TweenService:Create(mainScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Scale = 1,
+			}):Play()
+			TweenService:Create(mainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				BackgroundTransparency = 0,
+			}):Play()
+		else
+			local closeScaleTween = TweenService:Create(mainScale, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Scale = 0.92,
+			})
+			local closeBgTween = TweenService:Create(mainFrame, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				BackgroundTransparency = 0.75,
+			})
+			closeScaleTween:Play()
+			closeBgTween:Play()
+			closeBgTween.Completed:Connect(function()
+				if animToken == currentToken and not isMenuOpen then
+					mainFrame.Visible = false
+					mainScale.Scale = 1
+					mainFrame.BackgroundTransparency = 0
+				end
+			end)
+		end
 	end
 
 	closeBtn.MouseButton1Click:Connect(function()
 		setWindowVisible(false)
 	end)
 
-	makeDraggable(header, mainFrame, function() end)
+	makeDraggable(header, mainFrame, nil)
 	makeDraggable(toggleButton, toggleButton, function()
-		setWindowVisible(not mainFrame.Visible)
+		setWindowVisible(not isMenuOpen)
 	end)
 
 	-- Sidebar
@@ -452,69 +815,127 @@ function Library:CreateWindow(options)
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if not gameProcessed and input.KeyCode == toggleKey then
-			setWindowVisible(not mainFrame.Visible)
+			setWindowVisible(not isMenuOpen)
 		end
 	end)
 
 	local window = {
 		Tabs = {},
 		ActiveTab = nil,
-		_themeListeners = {},
+		_configFlags = {},
+		_configFolder = configFolder,
+		_currentConfigName = startupConfigName,
+		_startupConfigName = startupConfigName,
+		_autoLoadEnabled = autoLoadEnabled,
+		_startupLoaded = false,
 	}
 
-	local function applyThemeLive()
-		local tweenInfo = TweenInfo.new(0.15)
-		TweenService:Create(mainFrame, tweenInfo, { BackgroundColor3 = Theme.Background }):Play()
-		TweenService:Create(contentArea, tweenInfo, { BackgroundColor3 = Theme.Background }):Play()
-		TweenService:Create(header, tweenInfo, { BackgroundColor3 = Theme.Sidebar }):Play()
-		TweenService:Create(headerBottomFill, tweenInfo, { BackgroundColor3 = Theme.Sidebar }):Play()
-		TweenService:Create(sidebar, tweenInfo, { BackgroundColor3 = Theme.Sidebar }):Play()
-		TweenService:Create(searchBoxFrame, tweenInfo, { BackgroundColor3 = Theme.Card }):Play()
-		TweenService:Create(closeBtn, tweenInfo, { BackgroundColor3 = Theme.Card, TextColor3 = Theme.SubText }):Play()
-		TweenService:Create(toggleButton, tweenInfo, {
-			BackgroundColor3 = mainFrame.Visible and Theme.Sidebar or Theme.Accent,
-			TextColor3 = Theme.Text,
-		}):Play()
-
-		if mainStroke then mainStroke.Color = Theme.Stroke end
-		if searchStroke then searchStroke.Color = Theme.Stroke end
-		if closeStroke then closeStroke.Color = Theme.Stroke end
-		if toggleStroke then toggleStroke.Color = Theme.Accent end
-
-		titleLabel.TextColor3 = Theme.Text
-		subtitleLabel.TextColor3 = Theme.SubText
-		searchInput.TextColor3 = Theme.Text
-		searchInput.PlaceholderColor3 = Theme.SubText
-		searchIcon.ImageColor3 = (searchInput.Text ~= "") and Theme.Accent or Theme.SubText
-
-		for _, tabObj in ipairs(window.Tabs) do
-			tabObj.Page.ScrollBarImageColor3 = Theme.Accent
-			local isSelected = (window.ActiveTab == tabObj.Name)
-			tabObj.Button.BackgroundColor3 = isSelected and Theme.Card or Theme.Sidebar
-			tabObj.Button.TextColor3 = isSelected and Theme.Text or Theme.SubText
+	local function registerConfigFlag(flagKey, entry)
+		if type(flagKey) ~= "string" or flagKey == "" then
+			return
 		end
-
-		for _, listener in ipairs(window._themeListeners) do
-			pcall(listener)
-		end
+		window._configFlags[flagKey] = entry
 	end
 
-	function window:SetThemeColor(key, color3)
-		if typeof(color3) == "Color3" and Theme[key] ~= nil then
-			Theme[key] = color3
-			applyThemeLive()
-		end
+	function window:SetConfigFolder(newFolderName)
+		window._configFolder = sanitizeConfigName(newFolderName or DEFAULT_CONFIG_FOLDER)
 	end
 
-	function window:ApplySurfacePreset(presetName)
-		local preset = SurfacePresets[presetName]
-		if preset then
-			for k, v in pairs(preset) do
-				Theme[k] = v
+	function window:GetConfigName()
+		return window._currentConfigName
+	end
+
+	function window:SetAutoLoadConfig(enabled)
+		window._autoLoadEnabled = not not enabled
+	end
+
+	function window:IsAutoLoadConfigEnabled()
+		return window._autoLoadEnabled
+	end
+
+	function window:ListConfigs()
+		return listSavedConfigs(window._configFolder)
+	end
+
+	function window:SaveConfig(configName)
+		local targetName = sanitizeConfigName(configName or window._currentConfigName)
+		window._currentConfigName = targetName
+
+		local payload = {}
+		for flagKey, entry in pairs(window._configFlags) do
+			if entry.Kind == "toggle" then
+				payload[flagKey] = { Type = "toggle", Value = not not entry.Get() }
+			elseif entry.Kind == "slider" then
+				payload[flagKey] = { Type = "slider", Value = tonumber(entry.Get()) }
+			elseif entry.Kind == "dropdown" then
+				payload[flagKey] = { Type = "dropdown", Value = tostring(entry.Get() or "") }
+			elseif entry.Kind == "keybind" then
+				local keyObj = entry.Get()
+				payload[flagKey] = { Type = "keybind", Value = keyObj and keyObj.Name or "None" }
 			end
-			applyThemeLive()
 		end
+
+		return writeConfigData(window._configFolder, targetName, payload)
 	end
+
+	function window:LoadConfig(configName)
+		local targetName = sanitizeConfigName(configName or window._currentConfigName)
+		window._currentConfigName = targetName
+
+		local data = readConfigData(window._configFolder, targetName)
+		if type(data) ~= "table" then
+			return false
+		end
+
+		for flagKey, savedItem in pairs(data) do
+			local entry = window._configFlags[flagKey]
+			if entry and type(savedItem) == "table" then
+				if entry.Kind == "toggle" and type(savedItem.Value) == "boolean" then
+					entry.Set(savedItem.Value)
+				elseif entry.Kind == "slider" and type(savedItem.Value) == "number" then
+					entry.Set(savedItem.Value)
+				elseif entry.Kind == "dropdown" and savedItem.Value ~= nil then
+					entry.Set(tostring(savedItem.Value))
+				elseif entry.Kind == "keybind" and type(savedItem.Value) == "string" then
+					if savedItem.Value == "None" or savedItem.Value == "" then
+						entry.Set(nil)
+					else
+						local okEnum, keyEnum = pcall(function()
+							return Enum.KeyCode[savedItem.Value]
+						end)
+						if okEnum and keyEnum then
+							entry.Set(keyEnum)
+						end
+					end
+				end
+			end
+		end
+
+		return true
+	end
+
+	function window:AutoLoadStartupConfig(overrideName)
+		if not window._autoLoadEnabled then
+			return false
+		end
+		local targetName = sanitizeConfigName(overrideName or window._startupConfigName or "default")
+		if not configExists(window._configFolder, targetName) then
+			return false
+		end
+		window._startupLoaded = true
+		return window:LoadConfig(targetName)
+	end
+
+	function window:DeleteConfig(configName)
+		local targetName = sanitizeConfigName(configName or window._currentConfigName)
+		deleteConfigData(window._configFolder, targetName)
+	end
+
+	task.defer(function()
+		if not window._startupLoaded then
+			window:AutoLoadStartupConfig()
+		end
+	end)
 
 	local function applySearchFilter()
 		local query = string.lower(searchInput.Text or "")
@@ -534,7 +955,11 @@ function Library:CreateWindow(options)
 		applySearchFilter()
 	end)
 
-	function window:CreateTab(tabName)
+	function window:SetVisible(isVisible)
+		setWindowVisible(isVisible)
+	end
+
+	function window:CreateTab(tabName, tabIcon)
 		local page = create("ScrollingFrame", {
 			Name = tabName .. "_Page",
 			Size = UDim2.new(1, 0, 1, 0),
@@ -561,10 +986,7 @@ function Library:CreateWindow(options)
 
 		local tabBtn = create("TextButton", {
 			Name = tabName .. "_Tab",
-			Text = tabName,
-			Font = Enum.Font.GothamMedium,
-			TextSize = 13,
-			TextColor3 = Theme.SubText,
+			Text = "",
 			BackgroundColor3 = Theme.Sidebar,
 			Size = UDim2.new(1, 0, 0, 34),
 			AutoButtonColor = false,
@@ -573,15 +995,40 @@ function Library:CreateWindow(options)
 			corner(7),
 		})
 
+		local tabIconLabel = create("ImageLabel", {
+			Name = "TabIcon",
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(9, 9),
+			Size = UDim2.fromOffset(16, 16),
+			Parent = tabBtn,
+		})
+		applyIconToImageLabel(tabIconLabel, resolveIconSpec(tabIcon, tabName, "default"), Theme.SubText)
+
+		local tabTitleLabel = create("TextLabel", {
+			Name = "TabLabel",
+			Text = tabName,
+			Font = Enum.Font.GothamMedium,
+			TextSize = 13,
+			TextColor3 = Theme.SubText,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(30, 0),
+			Size = UDim2.new(1, -36, 1, 0),
+			Parent = tabBtn,
+		})
+
 		local function selectTab()
 			for _, t in ipairs(window.Tabs) do
 				t.Page.Visible = false
 				t.Button.BackgroundColor3 = Theme.Sidebar
-				t.Button.TextColor3 = Theme.SubText
+				t.TitleLabel.TextColor3 = Theme.SubText
+				t.IconLabel.ImageColor3 = Theme.SubText
 			end
 			page.Visible = true
 			tabBtn.BackgroundColor3 = Theme.Card
-			tabBtn.TextColor3 = Theme.Text
+			tabTitleLabel.TextColor3 = Theme.Text
+			tabIconLabel.ImageColor3 = Theme.Accent
 			window.ActiveTab = tabName
 			applySearchFilter()
 		end
@@ -592,6 +1039,8 @@ function Library:CreateWindow(options)
 			Name = tabName,
 			Page = page,
 			Button = tabBtn,
+			TitleLabel = tabTitleLabel,
+			IconLabel = tabIconLabel,
 			_items = {},
 		}
 		table.insert(window.Tabs, tabObj)
@@ -605,6 +1054,18 @@ function Library:CreateWindow(options)
 				Frame = frame,
 				Label = tostring(itemLabel or ""),
 			})
+		end
+
+		local function attachItemIcon(parentFrame, explicitIcon, labelText, fallbackKind)
+			local iconImg = create("ImageLabel", {
+				Name = "ItemIcon",
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(11, 11),
+				Size = UDim2.fromOffset(16, 16),
+				Parent = parentFrame,
+			})
+			applyIconToImageLabel(iconImg, resolveIconSpec(explicitIcon, labelText, fallbackKind), Theme.Accent)
+			return iconImg
 		end
 
 		function tabObj:AddButton(cfg)
@@ -622,21 +1083,21 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			local cardStroke = btnCard:FindFirstChildOfClass("UIStroke")
+			attachItemIcon(btnCard, cfg.Icon, itemName, "button")
 
-			local label = create("TextLabel", {
+			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(12, 0),
-				Size = UDim2.new(1, -80, 1, 0),
+				Position = UDim2.fromOffset(33, 0),
+				Size = UDim2.new(1, -100, 1, 0),
 				Parent = btnCard,
 			})
 
-			local actionText = create("TextLabel", {
+			create("TextLabel", {
 				Text = "Run",
 				Font = Enum.Font.GothamBold,
 				TextSize = 11,
@@ -647,13 +1108,10 @@ function Library:CreateWindow(options)
 				Parent = btnCard,
 			})
 
-			local hovered = false
 			btnCard.MouseEnter:Connect(function()
-				hovered = true
 				TweenService:Create(btnCard, TweenInfo.new(0.12), { BackgroundColor3 = Theme.CardHover }):Play()
 			end)
 			btnCard.MouseLeave:Connect(function()
-				hovered = false
 				TweenService:Create(btnCard, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Card }):Play()
 			end)
 			btnCard.MouseButton1Click:Connect(function()
@@ -662,21 +1120,14 @@ function Library:CreateWindow(options)
 				end
 			end)
 
-			table.insert(window._themeListeners, function()
-				btnCard.BackgroundColor3 = hovered and Theme.CardHover or Theme.Card
-				if cardStroke then cardStroke.Color = Theme.Stroke end
-				label.TextColor3 = Theme.Text
-				actionText.TextColor3 = Theme.Accent
-			end)
-
 			registerItem(btnCard, itemName)
 			return btnCard
 		end
 
-		function tabObj:AddToggle(cfg)
+		function tabObj:AddInput(cfg)
 			cfg = cfg or {}
-			local itemName = cfg.Name or "Toggle"
-			local state = cfg.Default == true
+			local itemName = cfg.Name or "Input"
+			local currentText = tostring(cfg.Default or "")
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
@@ -687,47 +1138,152 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+			attachItemIcon(card, cfg.Icon, itemName, "input")
 
-			local label = create("TextLabel", {
+			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(12, 0),
-				Size = UDim2.new(1, -70, 1, 0),
+				Position = UDim2.fromOffset(33, 0),
+				Size = UDim2.new(0.45, -33, 1, 0),
 				Parent = card,
 			})
 
+			local inputBox = create("TextBox", {
+				Text = currentText,
+				PlaceholderText = cfg.Placeholder or "Enter name...",
+				PlaceholderColor3 = Theme.SubText,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 11,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				ClearTextOnFocus = false,
+				BackgroundColor3 = Theme.Sidebar,
+				Position = UDim2.new(0.45, 0, 0.5, -12),
+				Size = UDim2.new(0.55, -12, 0, 24),
+				Parent = card,
+			}, {
+				corner(6),
+				stroke(Theme.Stroke, 1, 0),
+				create("UIPadding", {
+					PaddingLeft = UDim.new(0, 8),
+					PaddingRight = UDim.new(0, 8),
+				}),
+			})
+
+			inputBox:GetPropertyChangedSignal("Text"):Connect(function()
+				currentText = inputBox.Text
+				if cfg.OnChange then
+					task.spawn(cfg.OnChange, currentText)
+				end
+			end)
+
+			inputBox.FocusLost:Connect(function(enterPressed)
+				currentText = inputBox.Text
+				if cfg.Callback then
+					task.spawn(cfg.Callback, currentText, enterPressed)
+				end
+			end)
+
+			registerItem(card, itemName)
+			return {
+				Set = function(_, newText)
+					currentText = tostring(newText or "")
+					inputBox.Text = currentText
+				end,
+				Get = function()
+					return currentText
+				end,
+			}
+		end
+
+		-- Modern Pill Toggle (Animated Switch + Active Glow + ON/OFF State)
+		function tabObj:AddToggle(cfg)
+			cfg = cfg or {}
+			local itemName = cfg.Name or "Toggle"
+			local flagKey = cfg.Flag or itemName
+			local state = cfg.Default == true
+
+			local cardStroke = stroke(state and Theme.Accent or Theme.Stroke, 1, state and 0.35 or 0)
+			local card = create("Frame", {
+				BackgroundColor3 = Theme.Card,
+				Size = UDim2.new(1, 0, 0, 40),
+				Parent = page,
+			}, {
+				corner(9),
+				cardStroke,
+			})
+
+			attachItemIcon(card, cfg.Icon, itemName, "toggle")
+
+			create("TextLabel", {
+				Text = itemName,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 13,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(33, 0),
+				Size = UDim2.new(1, -135, 1, 0),
+				Parent = card,
+			})
+
+			local stateTag = create("TextLabel", {
+				Text = state and "ON" or "OFF",
+				Font = Enum.Font.GothamBold,
+				TextSize = 10,
+				TextColor3 = state and Theme.Accent or Theme.SubText,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(1, -100, 0, 0),
+				Size = UDim2.fromOffset(36, 40),
+				Parent = card,
+			})
+
+			local switchStroke = stroke(state and Theme.Accent or Theme.Stroke, 1, 0.2)
 			local switch = create("TextButton", {
 				Text = "",
 				BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff,
-				Size = UDim2.fromOffset(40, 20),
-				Position = UDim2.new(1, -52, 0.5, -10),
+				Size = UDim2.fromOffset(44, 22),
+				Position = UDim2.new(1, -56, 0.5, -11),
 				AutoButtonColor = false,
 				Parent = card,
 			}, {
-				corner(10),
+				corner("round"),
+				switchStroke,
 			})
 
 			local knob = create("Frame", {
 				Size = UDim2.fromOffset(16, 16),
-				Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
+				Position = state and UDim2.fromOffset(25, 3) or UDim2.fromOffset(3, 3),
 				BackgroundColor3 = Theme.Text,
 				Parent = switch,
 			}, {
-				corner(8),
+				corner("round"),
 			})
 
 			local function setState(newState, fireCallback)
 				state = not not newState
-				TweenService:Create(switch, TweenInfo.new(0.15), {
+				stateTag.Text = state and "ON" or "OFF"
+
+				TweenService:Create(stateTag, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					TextColor3 = state and Theme.Accent or Theme.SubText,
+				}):Play()
+				TweenService:Create(switch, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 					BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff,
 				}):Play()
-				TweenService:Create(knob, TweenInfo.new(0.15), {
-					Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
+				TweenService:Create(switchStroke, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Color = state and Theme.Text or Theme.Stroke,
+				}):Play()
+				TweenService:Create(cardStroke, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Color = state and Theme.Accent or Theme.Stroke,
+					Transparency = state and 0.35 or 0,
+				}):Play()
+				TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+					Position = state and UDim2.fromOffset(25, 3) or UDim2.fromOffset(3, 3),
 				}):Play()
 
 				if fireCallback and cfg.Callback then
@@ -735,20 +1291,22 @@ function Library:CreateWindow(options)
 				end
 			end
 
+			card.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseMovement then
+					TweenService:Create(card, TweenInfo.new(0.12), { BackgroundColor3 = Theme.CardHover }):Play()
+				end
+			end)
+			card.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseMovement then
+					TweenService:Create(card, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Card }):Play()
+				end
+			end)
+
 			switch.MouseButton1Click:Connect(function()
 				setState(not state, true)
 			end)
 
-			table.insert(window._themeListeners, function()
-				card.BackgroundColor3 = Theme.Card
-				if cardStroke then cardStroke.Color = Theme.Stroke end
-				label.TextColor3 = Theme.Text
-				switch.BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff
-				knob.BackgroundColor3 = Theme.Text
-			end)
-
-			registerItem(card, itemName)
-			return {
+			local api = {
 				Set = function(_, v)
 					setState(v, true)
 				end,
@@ -756,88 +1314,151 @@ function Library:CreateWindow(options)
 					return state
 				end,
 			}
+
+			registerConfigFlag(flagKey, {
+				Kind = "toggle",
+				Set = function(v)
+					setState(v, true)
+				end,
+				Get = function()
+					return state
+				end,
+			})
+
+			registerItem(card, itemName)
+			return api
 		end
 
+		-- Modern Slider (Track + Fill + Draggable Thumb Knob + Live Value Pill)
 		function tabObj:AddSlider(cfg)
 			cfg = cfg or {}
 			local itemName = cfg.Name or "Slider"
+			local flagKey = cfg.Flag or itemName
 			local minVal = tonumber(cfg.Min) or 0
 			local maxVal = tonumber(cfg.Max) or 100
 			if maxVal <= minVal then
 				maxVal = minVal + 1
 			end
 			local value = math.clamp(tonumber(cfg.Default) or minVal, minVal, maxVal)
+			local initialRatio = (value - minVal) / (maxVal - minVal)
 
+			local cardStroke = stroke(Theme.Stroke, 1, 0)
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
-				Size = UDim2.new(1, 0, 0, 50),
+				Size = UDim2.new(1, 0, 0, 54),
 				Parent = page,
 			}, {
-				corner(8),
-				stroke(Theme.Stroke, 1, 0),
+				corner(9),
+				cardStroke,
 			})
 
-			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+			local sIcon = create("ImageLabel", {
+				Name = "ItemIcon",
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(11, 8),
+				Size = UDim2.fromOffset(16, 16),
+				Parent = card,
+			})
+			applyIconToImageLabel(sIcon, resolveIconSpec(cfg.Icon, itemName, "slider"), Theme.Accent)
 
-			local label = create("TextLabel", {
+			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(12, 6),
-				Size = UDim2.new(0.6, 0, 0, 18),
+				Position = UDim2.fromOffset(33, 7),
+				Size = UDim2.new(0.65, -33, 0, 18),
 				Parent = card,
+			})
+
+			local valuePill = create("Frame", {
+				BackgroundColor3 = Theme.Sidebar,
+				Position = UDim2.new(1, -66, 0, 7),
+				Size = UDim2.fromOffset(54, 18),
+				Parent = card,
+			}, {
+				corner(6),
+				stroke(Theme.Stroke, 1, 0.2),
 			})
 
 			local valueLabel = create("TextLabel", {
 				Text = tostring(value),
 				Font = Enum.Font.GothamBold,
-				TextSize = 12,
+				TextSize = 11,
 				TextColor3 = Theme.Accent,
-				TextXAlignment = Enum.TextXAlignment.Right,
 				BackgroundTransparency = 1,
-				Position = UDim2.new(0.6, 0, 0, 6),
-				Size = UDim2.new(0.4, -12, 0, 18),
-				Parent = card,
+				Size = UDim2.fromScale(1, 1),
+				Parent = valuePill,
 			})
 
-			local track = create("Frame", {
+			local track = create("TextButton", {
+				Text = "",
+				AutoButtonColor = false,
 				BackgroundColor3 = Theme.ToggleOff,
-				Position = UDim2.fromOffset(12, 32),
-				Size = UDim2.new(1, -24, 0, 6),
+				Position = UDim2.fromOffset(12, 35),
+				Size = UDim2.new(1, -24, 0, 8),
 				Parent = card,
 			}, {
-				corner(3),
+				corner("round"),
 			})
 
 			local fill = create("Frame", {
 				BackgroundColor3 = Theme.Accent,
-				Size = UDim2.fromScale((value - minVal) / (maxVal - minVal), 1),
+				Size = UDim2.fromScale(initialRatio, 1),
 				Parent = track,
 			}, {
-				corner(3),
+				corner("round"),
+			})
+
+			local thumb = create("Frame", {
+				Size = UDim2.fromOffset(14, 14),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(initialRatio, 0, 0.5, 0),
+				BackgroundColor3 = Theme.Text,
+				ZIndex = 4,
+				Parent = track,
+			}, {
+				corner("round"),
+				stroke(Theme.Accent, 2, 0),
 			})
 
 			local sliding = false
 			local activeSlideInput = nil
 
+			local function setThumbActive(active)
+				TweenService:Create(thumb, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Size = active and UDim2.fromOffset(17, 17) or UDim2.fromOffset(14, 14),
+				}):Play()
+				TweenService:Create(cardStroke, TweenInfo.new(0.12), {
+					Color = active and Theme.Accent or Theme.Stroke,
+					Transparency = active and 0.25 or 0,
+				}):Play()
+			end
+
+			local function applySliderValue(newVal, fireCallback)
+				value = math.clamp(tonumber(newVal) or minVal, minVal, maxVal)
+				local ratio = (value - minVal) / (maxVal - minVal)
+				fill.Size = UDim2.fromScale(ratio, 1)
+				thumb.Position = UDim2.new(ratio, 0, 0.5, 0)
+				valueLabel.Text = tostring(value)
+				if fireCallback and cfg.Callback then
+					task.spawn(cfg.Callback, value)
+				end
+			end
+
 			local function updateFromX(inputX)
 				local rel = math.clamp((inputX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
 				local rounded = math.floor((minVal + (maxVal - minVal) * rel) + 0.5)
-				value = rounded
-				fill.Size = UDim2.fromScale((value - minVal) / (maxVal - minVal), 1)
-				valueLabel.Text = tostring(value)
-				if cfg.Callback then
-					task.spawn(cfg.Callback, value)
-				end
+				applySliderValue(rounded, true)
 			end
 
 			track.InputBegan:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 					sliding = true
 					activeSlideInput = input
+					setThumbActive(true)
 					updateFromX(input.Position.X)
 				end
 			end)
@@ -854,34 +1475,37 @@ function Library:CreateWindow(options)
 				if sliding and input == activeSlideInput then
 					sliding = false
 					activeSlideInput = nil
+					setThumbActive(false)
 				end
 			end)
 
-			table.insert(window._themeListeners, function()
-				card.BackgroundColor3 = Theme.Card
-				if cardStroke then cardStroke.Color = Theme.Stroke end
-				label.TextColor3 = Theme.Text
-				valueLabel.TextColor3 = Theme.Accent
-				track.BackgroundColor3 = Theme.ToggleOff
-				fill.BackgroundColor3 = Theme.Accent
-			end)
-
-			registerItem(card, itemName)
-			return {
+			local api = {
 				Set = function(_, v)
-					value = math.clamp(tonumber(v) or minVal, minVal, maxVal)
-					fill.Size = UDim2.fromScale((value - minVal) / (maxVal - minVal), 1)
-					valueLabel.Text = tostring(value)
+					applySliderValue(v, true)
 				end,
 				Get = function()
 					return value
 				end,
 			}
+
+			registerConfigFlag(flagKey, {
+				Kind = "slider",
+				Set = function(v)
+					applySliderValue(v, true)
+				end,
+				Get = function()
+					return value
+				end,
+			})
+
+			registerItem(card, itemName)
+			return api
 		end
 
 		function tabObj:AddDropdown(cfg)
 			cfg = cfg or {}
 			local itemName = cfg.Name or "Dropdown"
+			local flagKey = cfg.Flag or itemName
 			local optionsList = type(cfg.Options) == "table" and cfg.Options or {}
 			local selected = nil
 
@@ -913,8 +1537,6 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			local cardStroke = card:FindFirstChildOfClass("UIStroke")
-
 			local topBtn = create("TextButton", {
 				Text = "",
 				BackgroundTransparency = 1,
@@ -923,15 +1545,17 @@ function Library:CreateWindow(options)
 				Parent = card,
 			})
 
-			local title = create("TextLabel", {
+			attachItemIcon(topBtn, cfg.Icon, itemName, "dropdown")
+
+			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(12, 0),
-				Size = UDim2.new(0.48, -12, 1, 0),
+				Position = UDim2.fromOffset(33, 0),
+				Size = UDim2.new(0.48, -33, 1, 0),
 				Parent = topBtn,
 			})
 
@@ -952,7 +1576,7 @@ function Library:CreateWindow(options)
 				Name = "OptionsHolder",
 				BackgroundTransparency = 1,
 				Position = UDim2.fromOffset(8, headerHeight + 2),
-				Size = UDim2.new(1, -16, 0, #optionsList * (rowHeight + 4)),
+				Size = UDim2.new(1, -16, 0, math.max(#optionsList * (rowHeight + 4), 1)),
 				Parent = card,
 			}, {
 				create("UIListLayout", {
@@ -970,7 +1594,6 @@ function Library:CreateWindow(options)
 					optBtn.TextColor3 = active and Theme.Text or Theme.SubText
 				end
 				valuePill.Text = tostring(selected or "None") .. (isOpen and "  ▴" or "  ▾")
-				valuePill.TextColor3 = Theme.Accent
 			end
 
 			local function setOpen(openState)
@@ -983,63 +1606,103 @@ function Library:CreateWindow(options)
 			end
 
 			local function selectOption(optText, fireCallback)
-				selected = optText
+				selected = tostring(optText)
 				refreshOptionsVisual()
 				if fireCallback and cfg.Callback then
 					task.spawn(cfg.Callback, selected)
 				end
 			end
 
-			for _, opt in ipairs(optionsList) do
-				local optStr = tostring(opt)
-				local optBtn = create("TextButton", {
-					Text = optStr,
-					Font = Enum.Font.GothamMedium,
-					TextSize = 12,
-					TextColor3 = Theme.SubText,
-					BackgroundColor3 = Theme.Sidebar,
-					Size = UDim2.new(1, 0, 0, rowHeight),
-					AutoButtonColor = false,
-					Parent = listHolder,
-				}, {
-					corner(6),
-				})
+			local function rebuildOptions(newList)
+				optionsList = type(newList) == "table" and newList or {}
+				for _, child in ipairs(listHolder:GetChildren()) do
+					if child:IsA("GuiObject") then
+						child:Destroy()
+					end
+				end
+				optionButtons = {}
+				listHolder.Size = UDim2.new(1, -16, 0, math.max(#optionsList * (rowHeight + 4), 1))
 
-				optBtn.MouseButton1Click:Connect(function()
-					selectOption(optStr, true)
-					setOpen(false)
-				end)
+				for _, opt in ipairs(optionsList) do
+					local optStr = tostring(opt)
+					local optBtn = create("TextButton", {
+						Text = optStr,
+						Font = Enum.Font.GothamMedium,
+						TextSize = 12,
+						TextColor3 = Theme.SubText,
+						BackgroundColor3 = Theme.Sidebar,
+						Size = UDim2.new(1, 0, 0, rowHeight),
+						AutoButtonColor = false,
+						Parent = listHolder,
+					}, {
+						corner(6),
+					})
 
-				optionButtons[optStr] = optBtn
+					optBtn.MouseButton1Click:Connect(function()
+						selectOption(optStr, true)
+						setOpen(false)
+					end)
+
+					optionButtons[optStr] = optBtn
+				end
+
+				if #optionsList > 0 then
+					local found = false
+					for _, opt in ipairs(optionsList) do
+						if tostring(opt) == selected then
+							found = true
+							break
+						end
+					end
+					if not found then
+						selected = tostring(optionsList[1])
+					end
+				else
+					selected = nil
+				end
+
+				refreshOptionsVisual()
+				if isOpen then
+					setOpen(true)
+				end
 			end
 
-			refreshOptionsVisual()
+			rebuildOptions(optionsList)
 
 			topBtn.MouseButton1Click:Connect(function()
 				setOpen(not isOpen)
 			end)
 
-			table.insert(window._themeListeners, function()
-				card.BackgroundColor3 = Theme.Card
-				if cardStroke then cardStroke.Color = Theme.Stroke end
-				title.TextColor3 = Theme.Text
-				refreshOptionsVisual()
-			end)
-
-			registerItem(card, itemName)
-			return {
+			local api = {
 				Set = function(_, newVal)
 					selectOption(tostring(newVal), true)
 				end,
 				Get = function()
 					return selected
 				end,
+				Refresh = function(_, newList)
+					rebuildOptions(newList)
+				end,
 			}
+
+			registerConfigFlag(flagKey, {
+				Kind = "dropdown",
+				Set = function(v)
+					selectOption(tostring(v), true)
+				end,
+				Get = function()
+					return selected
+				end,
+			})
+
+			registerItem(card, itemName)
+			return api
 		end
 
 		function tabObj:AddKeybind(cfg)
 			cfg = cfg or {}
 			local itemName = cfg.Name or "Keybind"
+			local flagKey = cfg.Flag or itemName
 			local currentKey = typeof(cfg.Default) == "EnumItem" and cfg.Default or nil
 			local listening = false
 
@@ -1052,17 +1715,17 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+			attachItemIcon(card, cfg.Icon, itemName, "keybind")
 
-			local label = create("TextLabel", {
+			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(12, 0),
-				Size = UDim2.new(1, -112, 1, 0),
+				Position = UDim2.fromOffset(33, 0),
+				Size = UDim2.new(1, -133, 1, 0),
 				Parent = card,
 			})
 
@@ -1081,11 +1744,7 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			local bindStroke = bindBtn:FindFirstChildOfClass("UIStroke")
-
 			local function updateBindLabel()
-				bindBtn.BackgroundColor3 = Theme.Sidebar
-				if bindStroke then bindStroke.Color = Theme.Stroke end
 				if listening then
 					bindBtn.Text = "..."
 					bindBtn.TextColor3 = Theme.Accent
@@ -1128,15 +1787,7 @@ function Library:CreateWindow(options)
 				end
 			end)
 
-			table.insert(window._themeListeners, function()
-				card.BackgroundColor3 = Theme.Card
-				if cardStroke then cardStroke.Color = Theme.Stroke end
-				label.TextColor3 = Theme.Text
-				updateBindLabel()
-			end)
-
-			registerItem(card, itemName)
-			return {
+			local api = {
 				Set = function(_, newKey)
 					setKey(typeof(newKey) == "EnumItem" and newKey or nil, true)
 				end,
@@ -1144,6 +1795,19 @@ function Library:CreateWindow(options)
 					return currentKey
 				end,
 			}
+
+			registerConfigFlag(flagKey, {
+				Kind = "keybind",
+				Set = function(v)
+					setKey(typeof(v) == "EnumItem" and v or nil, true)
+				end,
+				Get = function()
+					return currentKey
+				end,
+			})
+
+			registerItem(card, itemName)
+			return api
 		end
 
 		return tabObj
@@ -1155,69 +1819,95 @@ end
 -- Example usage
 local Win = Library:CreateWindow({
 	Title = "Kerr Hub",
-	Subtitle = "wtf.biyxznd",
 	ToggleKey = Enum.KeyCode.RightShift,
+	ToggleImage = DEFAULT_TOGGLE_IMAGE_URL,
+	ConfigFolder = "KerrHub_Configs",
+	AutoLoadConfig = true,
+	StartupConfigName = "default",
 })
 
+local CombatTab = Win:CreateTab("Combat")
 local SettingsTab = Win:CreateTab("Settings")
 
-local accentDropdown = SettingsTab:AddDropdown({
-	Name = "Accent Colour",
-	Options = { "Indigo", "Cyan", "Emerald", "Rose", "Amber", "Violet" },
-	Default = "Indigo",
-	Callback = function(selected)
-		local color = AccentPresets[selected]
-		if color then
-			Win:SetThemeColor("Accent", color)
+CombatTab:AddToggle({
+	Name = "Silent Aim",
+	Default = false,
+	Callback = function(v)
+		print("Silent Aim:", v)
+	end,
+})
+
+CombatTab:AddSlider({
+	Name = "FOV Radius",
+	Min = 10,
+	Max = 300,
+	Default = 90,
+	Callback = function(val)
+		print("FOV Radius:", val)
+	end,
+})
+
+local selectedProfileName = "default"
+local profileDropdown = nil
+
+local function refreshConfigDropdown(selectName)
+	local names = Win:ListConfigs()
+	if profileDropdown then
+		profileDropdown:Refresh(names)
+		if selectName then
+			profileDropdown:Set(selectName)
 		end
+	end
+end
+
+SettingsTab:AddToggle({
+	Name = "Auto Load Config",
+	Default = Win:IsAutoLoadConfigEnabled(),
+	Callback = function(enabled)
+		Win:SetAutoLoadConfig(enabled)
 	end,
 })
 
-local surfaceDropdown = SettingsTab:AddDropdown({
-	Name = "Surface Theme",
-	Options = { "Midnight", "Obsidian", "Slate" },
-	Default = "Midnight",
-	Callback = function(selected)
-		Win:ApplySurfacePreset(selected)
+SettingsTab:AddInput({
+	Name = "Config Name",
+	Default = "default",
+	Placeholder = "e.g. legit, rage",
+	Callback = function(text)
+		selectedProfileName = sanitizeConfigName(text)
 	end,
 })
 
-SettingsTab:AddSlider({
-	Name = "Accent Red",
-	Min = 0,
-	Max = 255,
-	Default = 99,
-	Callback = function(r)
-		Win:SetThemeColor("Accent", Color3.fromRGB(r, Theme.Accent.G * 255, Theme.Accent.B * 255))
-	end,
-})
-
-SettingsTab:AddSlider({
-	Name = "Accent Green",
-	Min = 0,
-	Max = 255,
-	Default = 102,
-	Callback = function(g)
-		Win:SetThemeColor("Accent", Color3.fromRGB(Theme.Accent.R * 255, g, Theme.Accent.B * 255))
-	end,
-})
-
-SettingsTab:AddSlider({
-	Name = "Accent Blue",
-	Min = 0,
-	Max = 255,
-	Default = 241,
-	Callback = function(b)
-		Win:SetThemeColor("Accent", Color3.fromRGB(Theme.Accent.R * 255, Theme.Accent.G * 255, b))
+profileDropdown = SettingsTab:AddDropdown({
+	Name = "Saved Configs",
+	Options = Win:ListConfigs(),
+	Default = "default",
+	Callback = function(chosen)
+		selectedProfileName = sanitizeConfigName(chosen)
 	end,
 })
 
 SettingsTab:AddButton({
-	Name = "Reset Colours",
+	Name = "Save Config",
 	Callback = function()
-		Win:ApplySurfacePreset("Midnight")
-		Win:SetThemeColor("Accent", AccentPresets.Indigo)
-		surfaceDropdown:Set("Midnight")
-		accentDropdown:Set("Indigo")
+		Win:SaveConfig(selectedProfileName)
+		refreshConfigDropdown(selectedProfileName)
+		print("Saved config:", selectedProfileName)
+	end,
+})
+
+SettingsTab:AddButton({
+	Name = "Load Config",
+	Callback = function()
+		local ok = Win:LoadConfig(selectedProfileName)
+		print("Loaded config:", selectedProfileName, ok)
+	end,
+})
+
+SettingsTab:AddButton({
+	Name = "Delete Config",
+	Callback = function()
+		Win:DeleteConfig(selectedProfileName)
+		refreshConfigDropdown("default")
+		print("Deleted config:", selectedProfileName)
 	end,
 })
