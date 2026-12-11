@@ -1,4 +1,4 @@
--- Kerr Hub UI Library (Big Unique Title Font + Top-Right 2D Notifications + Color Picker + Touch Grip)
+-- Kerr Hub UI Library (Max 3 Active Top-Right 2D Notifications + Live Menu Transparency + Slider On/Off + Color Picker + Big Resize Grip)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -36,6 +36,7 @@ local Theme = {
 	SubText = Color3.fromRGB(150, 156, 175),
 	ToggleOff = Color3.fromRGB(52, 56, 72),
 	Disabled = Color3.fromRGB(95, 100, 118),
+	MenuTransparency = 0,
 }
 
 local SmoothOut = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -96,7 +97,7 @@ local function hexToColor(hexStr)
 	return Color3.fromRGB(r, g, b)
 end
 
-local function addTouchAnimation(guiObject, pressScale, hoverBgColor, activeBgColor)
+local function addTouchAnimation(guiObject, pressScale, hoverBgColor, activeBgColor, baseBgGetter)
 	local targetScale = pressScale or 0.975
 	local uiScale = guiObject:FindFirstChildOfClass("UIScale")
 	if not uiScale then
@@ -104,6 +105,13 @@ local function addTouchAnimation(guiObject, pressScale, hoverBgColor, activeBgCo
 	end
 
 	local isDown = false
+
+	local function getIdleColor()
+		if baseBgGetter then
+			return baseBgGetter()
+		end
+		return Theme.Card
+	end
 
 	guiObject.MouseEnter:Connect(function()
 		if not isDown and hoverBgColor and (guiObject:IsA("GuiButton") or guiObject:IsA("Frame")) then
@@ -115,7 +123,7 @@ local function addTouchAnimation(guiObject, pressScale, hoverBgColor, activeBgCo
 		if not isDown then
 			TweenService:Create(uiScale, SmoothOut, { Scale = 1 }):Play()
 			if hoverBgColor and (guiObject:IsA("GuiButton") or guiObject:IsA("Frame")) then
-				TweenService:Create(guiObject, FastOut, { BackgroundColor3 = Theme.Card }):Play()
+				TweenService:Create(guiObject, FastOut, { BackgroundColor3 = getIdleColor() }):Play()
 			end
 		end
 	end)
@@ -237,6 +245,8 @@ function Library:CreateWindow(options)
 	local baseSize = options.Size or UDim2.fromOffset(580, 380)
 	local minSize = options.MinSize or Vector2.new(360, 240)
 	local maxSize = options.MaxSize or Vector2.new(1280, 860)
+	local initialTransparency = math.clamp(tonumber(options.MenuTransparency) or 0, 0, 0.85)
+	Theme.MenuTransparency = initialTransparency
 
 	local parentGui = getParentGui()
 	local existing = parentGui:FindFirstChild("KerrHub_UI")
@@ -251,13 +261,33 @@ function Library:CreateWindow(options)
 		Parent = parentGui,
 	})
 
-	-- Small 2D Notification Stack (Top-Right Corner)
+	local accentListeners = {}
+	local transparencyListeners = {}
+
+	local function registerAccentElement(callback)
+		table.insert(accentListeners, callback)
+		callback(Theme.Accent)
+	end
+
+	local function registerTransparencyElement(guiObj, baseOffset)
+		local offset = tonumber(baseOffset) or 0
+		table.insert(transparencyListeners, {
+			Object = guiObj,
+			Offset = offset,
+		})
+		guiObj.BackgroundTransparency = math.clamp(Theme.MenuTransparency + offset, 0, 0.92)
+	end
+
+	-- Small 2D Notification Stack (Top-Right Corner, Max 3 Visible)
+	local maxNotifications = 3
+	local activeNotifications = {}
+
 	local notifyContainer = create("Frame", {
 		Name = "NotifyTopRightStack",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -14, 0, 14),
-		Size = UDim2.fromOffset(236, 420),
+		Size = UDim2.fromOffset(236, 185),
 		ZIndex = 50,
 		Parent = screenGui,
 	}, {
@@ -270,18 +300,11 @@ function Library:CreateWindow(options)
 		}),
 	})
 
-	local accentListeners = {}
-
-	local function registerAccentElement(callback)
-		table.insert(accentListeners, callback)
-		callback(Theme.Accent)
-	end
-
 	local toggleButton = create("TextButton", {
 		Name = "RoundToggleButton",
 		Text = "KH",
-		Font = Enum.Font.FredokaOne,
-		TextSize = 18,
+		Font = Enum.Font.GothamBlack,
+		TextSize = 16,
 		TextColor3 = Theme.Text,
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0.05,
@@ -312,11 +335,12 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
+	registerTransparencyElement(mainFrame, 0)
+
 	-- Top Header
-	local headerHeight = 52
 	local header = create("Frame", {
 		Name = "Header",
-		Size = UDim2.new(1, 0, 0, headerHeight),
+		Size = UDim2.new(1, 0, 0, 48),
 		BackgroundColor3 = Theme.Sidebar,
 		BorderSizePixel = 0,
 		Active = true,
@@ -325,43 +349,31 @@ function Library:CreateWindow(options)
 		corner(12),
 	})
 
-	create("Frame", {
+	registerTransparencyElement(header, 0.02)
+
+	local headerFiller = create("Frame", {
 		Size = UDim2.new(1, 0, 0, 12),
-		Position = UDim2.fromOffset(0, headerHeight - 12),
+		Position = UDim2.fromOffset(0, 36),
 		BackgroundColor3 = Theme.Sidebar,
 		BorderSizePixel = 0,
 		Parent = header,
 	})
 
+	registerTransparencyElement(headerFiller, 0.02)
+
 	local hasSubtitle = subtitleText ~= ""
 
-	-- Big & Unique Display Title for Kerr Hub
-	local titleLabel = create("TextLabel", {
-		Name = "HubTitle",
+	create("TextLabel", {
 		Text = titleText,
-		Font = Enum.Font.FredokaOne,
-		TextSize = 22,
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
 		BackgroundTransparency = 1,
-		Position = hasSubtitle and UDim2.fromOffset(15, 4) or UDim2.fromOffset(15, 0),
-		Size = hasSubtitle and UDim2.new(0.46, -15, 0, 28) or UDim2.new(0.46, -15, 1, 0),
+		Position = hasSubtitle and UDim2.fromOffset(16, 8) or UDim2.fromOffset(16, 0),
+		Size = hasSubtitle and UDim2.new(0.45, 0, 0, 18) or UDim2.new(0.45, 0, 1, 0),
 		Parent = header,
-	}, {
-		create("UIStroke", {
-			Color = Theme.Accent,
-			Thickness = 1.15,
-			Transparency = 0.35,
-		}),
 	})
-
-	local titleStroke = titleLabel:FindFirstChildOfClass("UIStroke")
-	registerAccentElement(function(newAccent)
-		if titleStroke then
-			titleStroke.Color = newAccent
-		end
-	end)
 
 	if hasSubtitle then
 		create("TextLabel", {
@@ -371,7 +383,7 @@ function Library:CreateWindow(options)
 			TextColor3 = Theme.SubText,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(16, 30),
+			Position = UDim2.fromOffset(16, 25),
 			Size = UDim2.new(0.45, 0, 0, 14),
 			Parent = header,
 		})
@@ -388,6 +400,8 @@ function Library:CreateWindow(options)
 		corner(7),
 		stroke(Theme.Stroke, 1, 0),
 	})
+
+	registerTransparencyElement(searchBoxFrame, 0.04)
 
 	local searchIcon = create("ImageLabel", {
 		Name = "SearchIcon",
@@ -432,7 +446,11 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
-	addTouchAnimation(closeBtn, 0.9, Theme.CardHover, Theme.CardActive)
+	registerTransparencyElement(closeBtn, 0.04)
+
+	addTouchAnimation(closeBtn, 0.9, Theme.CardHover, Theme.CardActive, function()
+		return Theme.Card
+	end)
 
 	local function setWindowVisible(isVisible)
 		mainFrame.Visible = not not isVisible
@@ -486,12 +504,14 @@ function Library:CreateWindow(options)
 	local sidebarWidth = 148
 	local sidebar = create("Frame", {
 		Name = "Sidebar",
-		Size = UDim2.new(0, sidebarWidth, 1, -headerHeight),
-		Position = UDim2.fromOffset(0, headerHeight),
+		Size = UDim2.new(0, sidebarWidth, 1, -48),
+		Position = UDim2.fromOffset(0, 48),
 		BackgroundColor3 = Theme.Sidebar,
 		BorderSizePixel = 0,
 		Parent = mainFrame,
 	})
+
+	registerTransparencyElement(sidebar, 0.02)
 
 	create("UIListLayout", {
 		Padding = UDim.new(0, 6),
@@ -509,12 +529,14 @@ function Library:CreateWindow(options)
 	-- Content Container
 	local contentArea = create("Frame", {
 		Name = "ContentArea",
-		Size = UDim2.new(1, -sidebarWidth, 1, -headerHeight),
-		Position = UDim2.fromOffset(sidebarWidth, headerHeight),
+		Size = UDim2.new(1, -sidebarWidth, 1, -48),
+		Position = UDim2.fromOffset(sidebarWidth, 48),
 		BackgroundColor3 = Theme.Background,
 		BorderSizePixel = 0,
 		Parent = mainFrame,
 	})
+
+	registerTransparencyElement(contentArea, 0.04)
 
 	-- Transparent Bottom-Right Resize Grip (Larger Hitbox for Big Window Resizing)
 	local resizeGrip = create("TextButton", {
@@ -608,12 +630,63 @@ function Library:CreateWindow(options)
 		}):Play()
 	end
 
+	function window:SetMenuTransparency(value)
+		local clamped = math.clamp(tonumber(value) or 0, 0, 0.85)
+		Theme.MenuTransparency = clamped
+		for i = #transparencyListeners, 1, -1 do
+			local item = transparencyListeners[i]
+			if item.Object and item.Object.Parent then
+				TweenService:Create(item.Object, FastOut, {
+					BackgroundTransparency = math.clamp(clamped + item.Offset, 0, 0.92),
+				}):Play()
+			else
+				table.remove(transparencyListeners, i)
+			end
+		end
+	end
+
+	function window:GetMenuTransparency()
+		return Theme.MenuTransparency
+	end
+
+	local function dismissNotification(entry)
+		if not entry or entry.Dismissed then
+			return
+		end
+		entry.Dismissed = true
+
+		for i, item in ipairs(activeNotifications) do
+			if item == entry then
+				table.remove(activeNotifications, i)
+				break
+			end
+		end
+
+		if entry.Toast and entry.Toast.Parent then
+			local outTween = TweenService:Create(entry.Toast, FastOut, {
+				Position = UDim2.fromOffset(entry.CardWidth + 16, 0),
+			})
+			outTween:Play()
+			outTween.Completed:Connect(function()
+				if entry.Holder and entry.Holder.Parent then
+					entry.Holder:Destroy()
+				end
+			end)
+		elseif entry.Holder and entry.Holder.Parent then
+			entry.Holder:Destroy()
+		end
+	end
+
 	function window:Notify(cfg)
 		cfg = type(cfg) == "table" and cfg or {}
 		local nTitle = tostring(cfg.Title or titleText)
 		local nMsg = tostring(cfg.Message or cfg.Content or "")
 		local duration = math.max(tonumber(cfg.Duration) or 3, 0.5)
 		local nAccent = typeof(cfg.Accent) == "Color3" and cfg.Accent or Theme.Accent
+
+		while #activeNotifications >= maxNotifications do
+			dismissNotification(activeNotifications[1])
+		end
 
 		local cardWidth = 228
 		local cardHeight = 52
@@ -628,6 +701,7 @@ function Library:CreateWindow(options)
 		local toast = create("Frame", {
 			Name = "Notify2DCard",
 			BackgroundColor3 = Theme.Sidebar,
+			BackgroundTransparency = math.clamp(Theme.MenuTransparency * 0.65, 0, 0.7),
 			Position = UDim2.fromOffset(cardWidth + 16, 0),
 			Size = UDim2.fromOffset(cardWidth, cardHeight),
 			Parent = holder,
@@ -688,6 +762,14 @@ function Library:CreateWindow(options)
 			Parent = barTrack,
 		})
 
+		local entry = {
+			Holder = holder,
+			Toast = toast,
+			CardWidth = cardWidth,
+			Dismissed = false,
+		}
+		table.insert(activeNotifications, entry)
+
 		TweenService:Create(toast, SmoothOut, { Position = UDim2.fromOffset(0, 0) }):Play()
 		local progressTween = TweenService:Create(barFill, TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {
 			Size = UDim2.new(0, 0, 1, 0),
@@ -695,14 +777,7 @@ function Library:CreateWindow(options)
 		progressTween:Play()
 
 		task.delay(duration, function()
-			if toast and toast.Parent then
-				local outTween = TweenService:Create(toast, FastOut, { Position = UDim2.fromOffset(cardWidth + 16, 0) })
-				outTween:Play()
-				outTween.Completed:Wait()
-			end
-			if holder and holder.Parent then
-				holder:Destroy()
-			end
+			dismissNotification(entry)
 		end)
 	end
 
@@ -758,6 +833,8 @@ function Library:CreateWindow(options)
 		}, {
 			corner(7),
 		})
+
+		registerTransparencyElement(tabBtn, 0.04)
 
 		local tabScale = create("UIScale", { Scale = 1, Parent = tabBtn })
 
@@ -826,6 +903,8 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
+			registerTransparencyElement(btnCard, 0.05)
+
 			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
@@ -853,7 +932,9 @@ function Library:CreateWindow(options)
 				runLabel.TextColor3 = newAccent
 			end)
 
-			addTouchAnimation(btnCard, 0.98, Theme.CardHover, Theme.CardActive)
+			addTouchAnimation(btnCard, 0.98, Theme.CardHover, Theme.CardActive, function()
+				return Theme.Card
+			end)
 
 			btnCard.MouseButton1Click:Connect(function()
 				if cfg.Callback then
@@ -878,6 +959,8 @@ function Library:CreateWindow(options)
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
+
+			registerTransparencyElement(card, 0.05)
 
 			create("TextLabel", {
 				Text = itemName,
@@ -939,7 +1022,9 @@ function Library:CreateWindow(options)
 				end
 			end)
 
-			addTouchAnimation(card, 0.99, Theme.CardHover, nil)
+			addTouchAnimation(card, 0.99, Theme.CardHover, nil, function()
+				return Theme.Card
+			end)
 
 			switch.MouseButton1Click:Connect(function()
 				setState(not state, true)
@@ -964,8 +1049,18 @@ function Library:CreateWindow(options)
 			if maxVal <= minVal then
 				maxVal = minVal + 1
 			end
+			local decimals = math.max(tonumber(cfg.Decimals) or 0, 0)
+			local stepScale = 10 ^ decimals
+			local suffix = tostring(cfg.Suffix or "")
 			local value = math.clamp(tonumber(cfg.Default) or minVal, minVal, maxVal)
 			local enabled = (cfg.Enabled == nil) and true or (cfg.Enabled == true)
+
+			local function formatVal(num)
+				if decimals > 0 then
+					return string.format("%." .. tostring(decimals) .. "f%s", num, suffix)
+				end
+				return tostring(math.floor(num + 0.5)) .. suffix
+			end
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
@@ -975,6 +1070,8 @@ function Library:CreateWindow(options)
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
+
+			registerTransparencyElement(card, 0.05)
 
 			local titleLabel = create("TextLabel", {
 				Text = itemName,
@@ -989,7 +1086,7 @@ function Library:CreateWindow(options)
 			})
 
 			local valueLabel = create("TextLabel", {
-				Text = tostring(value),
+				Text = formatVal(value),
 				Font = Enum.Font.GothamBold,
 				TextSize = 12,
 				TextColor3 = enabled and Theme.Accent or Theme.Disabled,
@@ -1125,11 +1222,12 @@ function Library:CreateWindow(options)
 					return
 				end
 				local rel = math.clamp((inputX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-				local rounded = math.floor((minVal + (maxVal - minVal) * rel) + 0.5)
-				value = rounded
+				local rawVal = minVal + (maxVal - minVal) * rel
+				local rounded = math.floor(rawVal * stepScale + 0.5) / stepScale
+				value = math.clamp(rounded, minVal, maxVal)
 				local actualRatio = (value - minVal) / (maxVal - minVal)
 				applyRatioVisual(actualRatio, animate)
-				valueLabel.Text = tostring(value)
+				valueLabel.Text = formatVal(value)
 				if cfg.Callback then
 					task.spawn(cfg.Callback, value, enabled)
 				end
@@ -1172,7 +1270,7 @@ function Library:CreateWindow(options)
 				Set = function(_, v)
 					value = math.clamp(tonumber(v) or minVal, minVal, maxVal)
 					applyRatioVisual((value - minVal) / (maxVal - minVal), true)
-					valueLabel.Text = tostring(value)
+					valueLabel.Text = formatVal(value)
 				end,
 				Get = function()
 					return value
@@ -1184,6 +1282,28 @@ function Library:CreateWindow(options)
 					return enabled
 				end,
 			}
+		end
+
+		function tabObj:AddTransparencySlider(cfg)
+			cfg = cfg or {}
+			local defaultPct = math.clamp(math.floor((tonumber(cfg.Default) or (Theme.MenuTransparency * 100)) + 0.5), 0, 85)
+			return tabObj:AddSlider({
+				Name = cfg.Name or "Menu Transparency",
+				Min = 0,
+				Max = 85,
+				Default = defaultPct,
+				Suffix = "%",
+				Enabled = (cfg.Enabled == nil) and true or (cfg.Enabled == true),
+				Callback = function(val, isOn)
+					if isOn and val ~= nil then
+						local tVal = val / 100
+						window:SetMenuTransparency(tVal)
+						if cfg.Callback then
+							task.spawn(cfg.Callback, tVal, val)
+						end
+					end
+				end,
+			})
 		end
 
 		function tabObj:AddDropdown(cfg)
@@ -1219,6 +1339,8 @@ function Library:CreateWindow(options)
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
+
+			registerTransparencyElement(card, 0.05)
 
 			local topBtn = create("TextButton", {
 				Text = "",
@@ -1368,6 +1490,8 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
+			registerTransparencyElement(card, 0.05)
+
 			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
@@ -1395,7 +1519,11 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			addTouchAnimation(bindBtn, 0.93, Theme.CardHover, Theme.CardActive)
+			registerTransparencyElement(bindBtn, 0.04)
+
+			addTouchAnimation(bindBtn, 0.93, Theme.CardHover, Theme.CardActive, function()
+				return Theme.Sidebar
+			end)
 
 			local function updateBindLabel()
 				if listening then
@@ -1488,6 +1616,8 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
+			registerTransparencyElement(card, 0.05)
+
 			local topRow = create("Frame", {
 				BackgroundTransparency = 1,
 				Size = UDim2.new(1, 0, 0, collapsedHeight),
@@ -1544,6 +1674,8 @@ function Library:CreateWindow(options)
 				corner(8),
 				stroke(Theme.Stroke, 1, 0.2),
 			})
+
+			registerTransparencyElement(pickerBody, 0.04)
 
 			local svBox = create("Frame", {
 				Name = "SVBox",
@@ -1643,6 +1775,8 @@ function Library:CreateWindow(options)
 				corner(6),
 				stroke(Theme.Stroke, 1, 0),
 			})
+
+			registerTransparencyElement(hexFrame, 0.04)
 
 			local hexBox = create("TextBox", {
 				Text = colorToHex(currentColor),
@@ -1794,9 +1928,19 @@ local Win = Library:CreateWindow({
 	Subtitle = "",
 	ToggleKey = Enum.KeyCode.RightShift,
 	MaxSize = Vector2.new(1280, 860),
+	MenuTransparency = 0,
 })
 
 local SettingsTab = Win:CreateTab("Settings")
+
+SettingsTab:AddTransparencySlider({
+	Name = "Menu Transparency",
+	Default = 0,
+	Enabled = true,
+	Callback = function(transparencyDecimal, pct)
+		print("Menu transparency:", pct .. "% (" .. tostring(transparencyDecimal) .. ")")
+	end,
+})
 
 SettingsTab:AddColorPicker({
 	Name = "Custom Accent",
@@ -1810,10 +1954,4 @@ SettingsTab:AddColorPicker({
 			Accent = color,
 		})
 	end,
-})
-
-Win:Notify({
-	Title = "Kerr Hub",
-	Message = "UI loaded successfully.",
-	Duration = 3,
 })
