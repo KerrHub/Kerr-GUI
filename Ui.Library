@@ -1,4 +1,4 @@
--- Kerr Hub UI Library (Search Bar + Transparent Grip + Floating Toggle Button)
+-- Kerr Hub UI Library (Clean Main Tab + No UIScale + Search + Round Toggle + Mobile/PC Grip)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -51,6 +51,9 @@ local function create(className, props, children)
 end
 
 local function corner(radius)
+	if radius == "round" then
+		return create("UICorner", { CornerRadius = UDim.new(1, 0) })
+	end
 	return create("UICorner", { CornerRadius = UDim.new(0, radius or 8) })
 end
 
@@ -63,8 +66,9 @@ local function stroke(color, thickness, transparency)
 	})
 end
 
-local function makeDraggable(dragHandle, targetFrame, uiScale)
+local function makeDraggable(dragHandle, targetFrame, onTap)
 	local dragging = false
+	local moved = false
 	local activeInput = nil
 	local dragStart = Vector3.zero
 	local startPos = targetFrame.Position
@@ -72,24 +76,20 @@ local function makeDraggable(dragHandle, targetFrame, uiScale)
 	dragHandle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
+			moved = false
 			activeInput = input
 			dragStart = input.Position
 			startPos = targetFrame.Position
 		end
 	end)
 
-	dragHandle.InputEnded:Connect(function(input)
-		if input == activeInput then
-			dragging = false
-			activeInput = nil
-		end
-	end)
-
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and input == activeInput then
 			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-				local scale = (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
-				local delta = (input.Position - dragStart) / scale
+				local delta = input.Position - dragStart
+				if delta.Magnitude > 5 then
+					moved = true
+				end
 				targetFrame.Position = UDim2.new(
 					startPos.X.Scale,
 					startPos.X.Offset + delta.X,
@@ -99,9 +99,20 @@ local function makeDraggable(dragHandle, targetFrame, uiScale)
 			end
 		end
 	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if dragging and input == activeInput then
+			local wasMoved = moved
+			dragging = false
+			activeInput = nil
+			if not wasMoved and onTap then
+				task.spawn(onTap)
+			end
+		end
+	end)
 end
 
-local function makeBottomRightResizable(gripHandle, targetFrame, uiScale, minSize, maxSize)
+local function makeBottomRightResizable(gripHandle, targetFrame, minSize, maxSize, onStateChange)
 	local resizing = false
 	local activeInput = nil
 	local resizeStart = Vector3.zero
@@ -113,24 +124,29 @@ local function makeBottomRightResizable(gripHandle, targetFrame, uiScale, minSiz
 			activeInput = input
 			resizeStart = input.Position
 			startSize = targetFrame.Size
-		end
-	end)
-
-	gripHandle.InputEnded:Connect(function(input)
-		if input == activeInput then
-			resizing = false
-			activeInput = nil
+			if onStateChange then
+				onStateChange(true)
+			end
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
 		if resizing and input == activeInput then
 			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-				local scale = (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
-				local delta = (input.Position - resizeStart) / scale
+				local delta = input.Position - resizeStart
 				local newW = math.clamp(startSize.X.Offset + delta.X, minSize.X, maxSize.X)
 				local newH = math.clamp(startSize.Y.Offset + delta.Y, minSize.Y, maxSize.Y)
 				targetFrame.Size = UDim2.fromOffset(newW, newH)
+			end
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if resizing and input == activeInput then
+			resizing = false
+			activeInput = nil
+			if onStateChange then
+				onStateChange(false)
 			end
 		end
 	end)
@@ -144,7 +160,6 @@ function Library:CreateWindow(options)
 	local baseSize = options.Size or UDim2.fromOffset(580, 380)
 	local minSize = options.MinSize or Vector2.new(380, 250)
 	local maxSize = options.MaxSize or Vector2.new(860, 620)
-	local autoMobileScale = options.AutoMobileScale ~= false
 
 	local parentGui = getParentGui()
 	local existing = parentGui:FindFirstChild("KerrHub_UI")
@@ -159,23 +174,23 @@ function Library:CreateWindow(options)
 		Parent = parentGui,
 	})
 
-	-- Floating Toggle Button (works on mobile & desktop)
 	local toggleButton = create("TextButton", {
-		Name = "FloatingToggleButton",
-		Text = "Kerr UI",
-		Font = Enum.Font.GothamBold,
-		TextSize = 12,
+		Name = "RoundToggleButton",
+		Text = "KH",
+		Font = Enum.Font.GothamBlack,
+		TextSize = 16,
 		TextColor3 = Theme.Text,
 		BackgroundColor3 = Theme.Sidebar,
-		BackgroundTransparency = 0.1,
-		Size = UDim2.fromOffset(78, 32),
-		Position = UDim2.new(0, 16, 0.5, -16),
+		BackgroundTransparency = 0.05,
+		Size = UDim2.fromOffset(52, 52),
+		Position = UDim2.new(0, 18, 0.5, -26),
 		ZIndex = 30,
+		Active = true,
 		AutoButtonColor = false,
 		Parent = screenGui,
 	}, {
-		corner(8),
-		stroke(Theme.Accent, 1, 0.25),
+		corner("round"),
+		stroke(Theme.Accent, 2, 0.1),
 	})
 
 	local mainFrame = create("Frame", {
@@ -191,49 +206,13 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
-	local uiScale = create("UIScale", {
-		Scale = 1,
-		Parent = mainFrame,
-	})
-
-	local manualScaleOverride = nil
-
-	local function applyResponsiveScale()
-		if manualScaleOverride ~= nil then
-			uiScale.Scale = manualScaleOverride
-			return
-		end
-
-		if not autoMobileScale then
-			uiScale.Scale = 1
-			return
-		end
-
-		local cam = workspace.CurrentCamera
-		local viewport = cam and cam.ViewportSize or Vector2.new(1280, 720)
-		local isTouchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-		local fitW = (viewport.X - 24) / math.max(mainFrame.Size.X.Offset, 1)
-		local fitH = (viewport.Y - 24) / math.max(mainFrame.Size.Y.Offset, 1)
-		local fitScale = math.min(fitW, fitH, 1)
-
-		if isTouchOnly or viewport.X < 700 then
-			uiScale.Scale = math.clamp(math.min(fitScale, 0.85), 0.55, 1)
-		else
-			uiScale.Scale = math.clamp(fitScale, 0.65, 1)
-		end
-	end
-
-	applyResponsiveScale()
-	if workspace.CurrentCamera then
-		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyResponsiveScale)
-	end
-
 	-- Top Header
 	local header = create("Frame", {
 		Name = "Header",
 		Size = UDim2.new(1, 0, 0, 48),
 		BackgroundColor3 = Theme.Sidebar,
 		BorderSizePixel = 0,
+		Active = true,
 		Parent = mainFrame,
 	}, {
 		corner(12),
@@ -271,27 +250,27 @@ function Library:CreateWindow(options)
 		Parent = header,
 	})
 
-	-- Small Search Bar with Magnifying Glass Icon
+	-- Search Bar with Vector Magnifying Glass Icon
 	local searchBoxFrame = create("Frame", {
 		Name = "SearchBar",
 		BackgroundColor3 = Theme.Card,
-		Size = UDim2.fromOffset(168, 28),
-		Position = UDim2.new(1, -216, 0.5, -14),
+		Size = UDim2.fromOffset(164, 28),
+		Position = UDim2.new(1, -212, 0.5, -14),
 		Parent = header,
 	}, {
 		corner(7),
 		stroke(Theme.Stroke, 1, 0),
 	})
 
-	local searchIcon = create("TextLabel", {
+	local searchIcon = create("ImageLabel", {
 		Name = "SearchIcon",
-		Text = "🔍",
-		Font = Enum.Font.GothamBold,
-		TextSize = 11,
-		TextColor3 = Theme.SubText,
+		Image = "rbxassetid://3926305904",
+		ImageRectOffset = Vector2.new(964, 324),
+		ImageRectSize = Vector2.new(36, 36),
+		ImageColor3 = Theme.SubText,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(6, 0),
-		Size = UDim2.fromOffset(18, 28),
+		Position = UDim2.fromOffset(7, 6),
+		Size = UDim2.fromOffset(15, 15),
 		Parent = searchBoxFrame,
 	})
 
@@ -306,8 +285,8 @@ function Library:CreateWindow(options)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ClearTextOnFocus = false,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(26, 0),
-		Size = UDim2.new(1, -30, 1, 0),
+		Position = UDim2.fromOffset(27, 0),
+		Size = UDim2.new(1, -31, 1, 0),
 		Parent = searchBoxFrame,
 	})
 
@@ -328,19 +307,19 @@ function Library:CreateWindow(options)
 
 	local function setWindowVisible(isVisible)
 		mainFrame.Visible = not not isVisible
-		toggleButton.BackgroundColor3 = mainFrame.Visible and Theme.Sidebar or Theme.Accent
+		TweenService:Create(toggleButton, TweenInfo.new(0.15), {
+			BackgroundColor3 = mainFrame.Visible and Theme.Sidebar or Theme.Accent,
+		}):Play()
 	end
 
 	closeBtn.MouseButton1Click:Connect(function()
 		setWindowVisible(false)
 	end)
 
-	toggleButton.MouseButton1Click:Connect(function()
+	makeDraggable(header, mainFrame, nil)
+	makeDraggable(toggleButton, toggleButton, function()
 		setWindowVisible(not mainFrame.Visible)
 	end)
-
-	makeDraggable(header, mainFrame, uiScale)
-	makeDraggable(toggleButton, toggleButton, nil)
 
 	-- Sidebar
 	local sidebarWidth = 148
@@ -376,43 +355,56 @@ function Library:CreateWindow(options)
 		Parent = mainFrame,
 	})
 
-	-- Transparent Bottom-Right Corner Resize Grip
+	-- Transparent Bottom-Right Resize Grip
 	local resizeGrip = create("TextButton", {
 		Name = "BottomRightResizeGrip",
 		Text = "◢",
 		Font = Enum.Font.GothamBold,
-		TextSize = 12,
+		TextSize = 13,
 		TextColor3 = Theme.SubText,
-		TextTransparency = 0.35,
+		TextTransparency = 0.45,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
 		BackgroundColor3 = Theme.Card,
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(20, 20),
-		Position = UDim2.new(1, -22, 1, -22),
-		ZIndex = 20,
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.new(1, -30, 1, -30),
+		ZIndex = 25,
+		Active = true,
 		AutoButtonColor = false,
 		Parent = mainFrame,
 	}, {
-		corner(5),
+		corner(6),
 	})
+
+	local isResizingGrip = false
 
 	resizeGrip.MouseEnter:Connect(function()
 		TweenService:Create(resizeGrip, TweenInfo.new(0.12), {
 			TextColor3 = Theme.Accent,
 			TextTransparency = 0,
-			BackgroundTransparency = 0.55,
+			BackgroundTransparency = 0.65,
 		}):Play()
-		searchIcon.TextColor3 = Theme.Accent
 	end)
 
 	resizeGrip.MouseLeave:Connect(function()
-		TweenService:Create(resizeGrip, TweenInfo.new(0.12), {
-			TextColor3 = Theme.SubText,
-			TextTransparency = 0.35,
-			BackgroundTransparency = 1,
-		}):Play()
+		if not isResizingGrip then
+			TweenService:Create(resizeGrip, TweenInfo.new(0.12), {
+				TextColor3 = Theme.SubText,
+				TextTransparency = 0.45,
+				BackgroundTransparency = 1,
+			}):Play()
+		end
 	end)
 
-	makeBottomRightResizable(resizeGrip, mainFrame, uiScale, minSize, maxSize)
+	makeBottomRightResizable(resizeGrip, mainFrame, minSize, maxSize, function(active)
+		isResizingGrip = active
+		TweenService:Create(resizeGrip, TweenInfo.new(0.12), {
+			TextColor3 = active and Theme.Accent or Theme.SubText,
+			TextTransparency = active and 0 or 0.45,
+			BackgroundTransparency = active and 0.6 or 1,
+		}):Play()
+	end)
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if not gameProcessed and input.KeyCode == toggleKey then
@@ -439,18 +431,9 @@ function Library:CreateWindow(options)
 	end
 
 	searchInput:GetPropertyChangedSignal("Text"):Connect(function()
-		searchIcon.TextColor3 = (searchInput.Text ~= "") and Theme.Accent or Theme.SubText
+		searchIcon.ImageColor3 = (searchInput.Text ~= "") and Theme.Accent or Theme.SubText
 		applySearchFilter()
 	end)
-
-	function window:SetScale(scaleValue)
-		if scaleValue == nil then
-			manualScaleOverride = nil
-		else
-			manualScaleOverride = math.clamp(tonumber(scaleValue) or 1, 0.5, 1.5)
-		end
-		applyResponsiveScale()
-	end
 
 	function window:SetVisible(isVisible)
 		setWindowVisible(isVisible)
@@ -477,7 +460,7 @@ function Library:CreateWindow(options)
 				PaddingTop = UDim.new(0, 12),
 				PaddingLeft = UDim.new(0, 12),
 				PaddingRight = UDim.new(0, 12),
-				PaddingBottom = UDim.new(0, 32),
+				PaddingBottom = UDim.new(0, 34),
 			}),
 		})
 
@@ -740,18 +723,18 @@ function Library:CreateWindow(options)
 				end
 			end)
 
-			UserInputService.InputEnded:Connect(function(input)
-				if input == activeSlideInput then
-					sliding = false
-					activeSlideInput = nil
-				end
-			end)
-
 			UserInputService.InputChanged:Connect(function(input)
 				if sliding and input == activeSlideInput then
 					if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 						updateFromX(input.Position.X)
 					end
+				end
+			end)
+
+			UserInputService.InputEnded:Connect(function(input)
+				if sliding and input == activeSlideInput then
+					sliding = false
+					activeSlideInput = nil
 				end
 			end)
 
@@ -768,71 +751,269 @@ function Library:CreateWindow(options)
 			}
 		end
 
+		function tabObj:AddDropdown(cfg)
+			cfg = cfg or {}
+			local itemName = cfg.Name or "Dropdown"
+			local optionsList = type(cfg.Options) == "table" and cfg.Options or {}
+			local selected = nil
+
+			if type(cfg.Default) == "number" then
+				selected = optionsList[cfg.Default]
+			elseif type(cfg.Default) == "string" then
+				for _, opt in ipairs(optionsList) do
+					if opt == cfg.Default then
+						selected = opt
+						break
+					end
+				end
+			end
+			if selected == nil and #optionsList > 0 then
+				selected = optionsList[1]
+			end
+
+			local isOpen = false
+			local rowHeight = 28
+			local headerHeight = 38
+
+			local card = create("Frame", {
+				BackgroundColor3 = Theme.Card,
+				Size = UDim2.new(1, 0, 0, headerHeight),
+				ClipsDescendants = true,
+				Parent = page,
+			}, {
+				corner(8),
+				stroke(Theme.Stroke, 1, 0),
+			})
+
+			local topBtn = create("TextButton", {
+				Text = "",
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, headerHeight),
+				AutoButtonColor = false,
+				Parent = card,
+			})
+
+			create("TextLabel", {
+				Text = itemName,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 13,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(12, 0),
+				Size = UDim2.new(0.48, -12, 1, 0),
+				Parent = topBtn,
+			})
+
+			local valuePill = create("TextLabel", {
+				Text = tostring(selected or "None") .. "  ▾",
+				Font = Enum.Font.GothamBold,
+				TextSize = 11,
+				TextColor3 = Theme.Accent,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0.48, 0, 0, 0),
+				Size = UDim2.new(0.52, -12, 1, 0),
+				Parent = topBtn,
+			})
+
+			local listHolder = create("Frame", {
+				Name = "OptionsHolder",
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(8, headerHeight + 2),
+				Size = UDim2.new(1, -16, 0, #optionsList * (rowHeight + 4)),
+				Parent = card,
+			}, {
+				create("UIListLayout", {
+					Padding = UDim.new(0, 4),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+			})
+
+			local optionButtons = {}
+
+			local function refreshOptionsVisual()
+				for optText, optBtn in pairs(optionButtons) do
+					local active = (optText == selected)
+					optBtn.BackgroundColor3 = active and Theme.Accent or Theme.Sidebar
+					optBtn.TextColor3 = active and Theme.Text or Theme.SubText
+				end
+				valuePill.Text = tostring(selected or "None") .. (isOpen and "  ▴" or "  ▾")
+			end
+
+			local function setOpen(openState)
+				isOpen = not not openState
+				local expandedHeight = headerHeight + (isOpen and (#optionsList * (rowHeight + 4) + 10) or 0)
+				TweenService:Create(card, TweenInfo.new(0.15), {
+					Size = UDim2.new(1, 0, 0, expandedHeight),
+				}):Play()
+				refreshOptionsVisual()
+			end
+
+			local function selectOption(optText, fireCallback)
+				selected = optText
+				refreshOptionsVisual()
+				if fireCallback and cfg.Callback then
+					task.spawn(cfg.Callback, selected)
+				end
+			end
+
+			for _, opt in ipairs(optionsList) do
+				local optStr = tostring(opt)
+				local optBtn = create("TextButton", {
+					Text = optStr,
+					Font = Enum.Font.GothamMedium,
+					TextSize = 12,
+					TextColor3 = Theme.SubText,
+					BackgroundColor3 = Theme.Sidebar,
+					Size = UDim2.new(1, 0, 0, rowHeight),
+					AutoButtonColor = false,
+					Parent = listHolder,
+				}, {
+					corner(6),
+				})
+
+				optBtn.MouseButton1Click:Connect(function()
+					selectOption(optStr, true)
+					setOpen(false)
+				end)
+
+				optionButtons[optStr] = optBtn
+			end
+
+			refreshOptionsVisual()
+
+			topBtn.MouseButton1Click:Connect(function()
+				setOpen(not isOpen)
+			end)
+
+			registerItem(card, itemName)
+			return {
+				Set = function(_, newVal)
+					selectOption(tostring(newVal), true)
+				end,
+				Get = function()
+					return selected
+				end,
+			}
+		end
+
+		function tabObj:AddKeybind(cfg)
+			cfg = cfg or {}
+			local itemName = cfg.Name or "Keybind"
+			local currentKey = typeof(cfg.Default) == "EnumItem" and cfg.Default or nil
+			local listening = false
+
+			local card = create("Frame", {
+				BackgroundColor3 = Theme.Card,
+				Size = UDim2.new(1, 0, 0, 38),
+				Parent = page,
+			}, {
+				corner(8),
+				stroke(Theme.Stroke, 1, 0),
+			})
+
+			create("TextLabel", {
+				Text = itemName,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 13,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(12, 0),
+				Size = UDim2.new(1, -112, 1, 0),
+				Parent = card,
+			})
+
+			local bindBtn = create("TextButton", {
+				Text = currentKey and currentKey.Name or "None",
+				Font = Enum.Font.GothamBold,
+				TextSize = 11,
+				TextColor3 = Theme.Text,
+				BackgroundColor3 = Theme.Sidebar,
+				Size = UDim2.fromOffset(86, 24),
+				Position = UDim2.new(1, -98, 0.5, -12),
+				AutoButtonColor = false,
+				Parent = card,
+			}, {
+				corner(6),
+				stroke(Theme.Stroke, 1, 0),
+			})
+
+			local function updateBindLabel()
+				if listening then
+					bindBtn.Text = "..."
+					bindBtn.TextColor3 = Theme.Accent
+				else
+					bindBtn.Text = currentKey and currentKey.Name or "None"
+					bindBtn.TextColor3 = currentKey and Theme.Text or Theme.SubText
+				end
+			end
+
+			local function setKey(newKey, fireChanged)
+				currentKey = newKey
+				listening = false
+				updateBindLabel()
+				if fireChanged and cfg.OnChange then
+					task.spawn(cfg.OnChange, currentKey)
+				end
+			end
+
+			bindBtn.MouseButton1Click:Connect(function()
+				listening = true
+				updateBindLabel()
+			end)
+
+			UserInputService.InputBegan:Connect(function(input, gameProcessed)
+				if listening then
+					if input.UserInputType == Enum.UserInputType.Keyboard then
+						if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
+							setKey(nil, true)
+						elseif input.KeyCode ~= Enum.KeyCode.Unknown then
+							setKey(input.KeyCode, true)
+						end
+					end
+					return
+				end
+
+				if not gameProcessed and currentKey and input.UserInputType == Enum.UserInputType.Keyboard then
+					if input.KeyCode == currentKey and cfg.Callback then
+						task.spawn(cfg.Callback)
+					end
+				end
+			end)
+
+			registerItem(card, itemName)
+			return {
+				Set = function(_, newKey)
+					setKey(typeof(newKey) == "EnumItem" and newKey or nil, true)
+				end,
+				Get = function()
+					return currentKey
+				end,
+			}
+		end
+
 		return tabObj
 	end
 
 	return window
 end
 
--- Example usage
+-- Example usage (Main tab left clean for your own features)
 local Win = Library:CreateWindow({
 	Title = "Kerr Hub",
 	Subtitle = "wtf.biyxznd",
 	ToggleKey = Enum.KeyCode.RightShift,
-	AutoMobileScale = true,
 })
 
 local MainTab = Win:CreateTab("Main")
-MainTab:AddToggle({
-	Name = "Auto Collect",
-	Default = false,
-	Callback = function(enabled)
-		print("Auto Collect:", enabled)
-	end,
-})
-
-MainTab:AddSlider({
-	Name = "WalkSpeed",
-	Min = 16,
-	Max = 120,
-	Default = 16,
-	Callback = function(val)
-		local char = LocalPlayer.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			hum.WalkSpeed = val
-		end
-	end,
-})
-
-MainTab:AddButton({
-	Name = "Reset Camera",
-	Callback = function()
-		local cam = workspace.CurrentCamera
-		local char = LocalPlayer.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if cam and hum then
-			cam.CameraType = Enum.CameraType.Custom
-			cam.CameraSubject = hum
-		end
-	end,
-})
-
 local SettingsTab = Win:CreateTab("Settings")
-SettingsTab:AddToggle({
-	Name = "Mobile Scale (0.75x)",
-	Default = false,
-	Callback = function(enabled)
-		Win:SetScale(enabled and 0.75 or nil)
-	end,
-})
 
-SettingsTab:AddSlider({
-	Name = "UI Scale (%)",
-	Min = 60,
-	Max = 125,
-	Default = 100,
-	Callback = function(val)
-		Win:SetScale(val / 100)
+SettingsTab:AddButton({
+	Name = "Toggle Window Visibility",
+	Callback = function()
+		Win:SetVisible(false)
 	end,
 })
