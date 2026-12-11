@@ -1,4 +1,4 @@
--- Kerr Hub UI Library (Clean Main Tab + No UIScale + Search + Round Toggle + Mobile/PC Grip)
+-- Kerr Hub UI Library (Settings Tab Only + Live Colour Changer + Search + Round Toggle + Mobile/PC Grip)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -34,6 +34,42 @@ local Theme = {
 	Text = Color3.fromRGB(240, 242, 248),
 	SubText = Color3.fromRGB(150, 156, 175),
 	ToggleOff = Color3.fromRGB(52, 56, 72),
+}
+
+local AccentPresets = {
+	Indigo = Color3.fromRGB(99, 102, 241),
+	Cyan = Color3.fromRGB(34, 211, 238),
+	Emerald = Color3.fromRGB(16, 185, 129),
+	Rose = Color3.fromRGB(244, 63, 94),
+	Amber = Color3.fromRGB(245, 158, 11),
+	Violet = Color3.fromRGB(168, 85, 247),
+}
+
+local SurfacePresets = {
+	Midnight = {
+		Background = Color3.fromRGB(16, 17, 22),
+		Sidebar = Color3.fromRGB(21, 23, 30),
+		Card = Color3.fromRGB(27, 29, 38),
+		CardHover = Color3.fromRGB(33, 36, 47),
+		Stroke = Color3.fromRGB(42, 46, 60),
+		ToggleOff = Color3.fromRGB(52, 56, 72),
+	},
+	Obsidian = {
+		Background = Color3.fromRGB(12, 12, 14),
+		Sidebar = Color3.fromRGB(17, 17, 20),
+		Card = Color3.fromRGB(24, 24, 29),
+		CardHover = Color3.fromRGB(31, 31, 38),
+		Stroke = Color3.fromRGB(40, 40, 48),
+		ToggleOff = Color3.fromRGB(48, 48, 58),
+	},
+	Slate = {
+		Background = Color3.fromRGB(15, 23, 42),
+		Sidebar = Color3.fromRGB(20, 30, 54),
+		Card = Color3.fromRGB(30, 41, 59),
+		CardHover = Color3.fromRGB(39, 53, 76),
+		Stroke = Color3.fromRGB(51, 65, 85),
+		ToggleOff = Color3.fromRGB(71, 85, 105),
+	},
 }
 
 local Library = {}
@@ -193,6 +229,8 @@ function Library:CreateWindow(options)
 		stroke(Theme.Accent, 2, 0.1),
 	})
 
+	local toggleStroke = toggleButton:FindFirstChildOfClass("UIStroke")
+
 	local mainFrame = create("Frame", {
 		Name = "MainFrame",
 		Size = baseSize,
@@ -206,6 +244,8 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
+	local mainStroke = mainFrame:FindFirstChildOfClass("UIStroke")
+
 	-- Top Header
 	local header = create("Frame", {
 		Name = "Header",
@@ -218,7 +258,7 @@ function Library:CreateWindow(options)
 		corner(12),
 	})
 
-	create("Frame", {
+	local headerBottomFill = create("Frame", {
 		Size = UDim2.new(1, 0, 0, 12),
 		Position = UDim2.fromOffset(0, 36),
 		BackgroundColor3 = Theme.Sidebar,
@@ -226,7 +266,7 @@ function Library:CreateWindow(options)
 		Parent = header,
 	})
 
-	create("TextLabel", {
+	local titleLabel = create("TextLabel", {
 		Text = titleText,
 		Font = Enum.Font.GothamBold,
 		TextSize = 15,
@@ -238,7 +278,7 @@ function Library:CreateWindow(options)
 		Parent = header,
 	})
 
-	create("TextLabel", {
+	local subtitleLabel = create("TextLabel", {
 		Text = subtitleText,
 		Font = Enum.Font.Gotham,
 		TextSize = 11,
@@ -261,6 +301,8 @@ function Library:CreateWindow(options)
 		corner(7),
 		stroke(Theme.Stroke, 1, 0),
 	})
+
+	local searchStroke = searchBoxFrame:FindFirstChildOfClass("UIStroke")
 
 	local searchIcon = create("ImageLabel", {
 		Name = "SearchIcon",
@@ -305,6 +347,8 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
+	local closeStroke = closeBtn:FindFirstChildOfClass("UIStroke")
+
 	local function setWindowVisible(isVisible)
 		mainFrame.Visible = not not isVisible
 		TweenService:Create(toggleButton, TweenInfo.new(0.15), {
@@ -316,7 +360,7 @@ function Library:CreateWindow(options)
 		setWindowVisible(false)
 	end)
 
-	makeDraggable(header, mainFrame, nil)
+	makeDraggable(header, mainFrame, function() end)
 	makeDraggable(toggleButton, toggleButton, function()
 		setWindowVisible(not mainFrame.Visible)
 	end)
@@ -415,7 +459,62 @@ function Library:CreateWindow(options)
 	local window = {
 		Tabs = {},
 		ActiveTab = nil,
+		_themeListeners = {},
 	}
+
+	local function applyThemeLive()
+		local tweenInfo = TweenInfo.new(0.15)
+		TweenService:Create(mainFrame, tweenInfo, { BackgroundColor3 = Theme.Background }):Play()
+		TweenService:Create(contentArea, tweenInfo, { BackgroundColor3 = Theme.Background }):Play()
+		TweenService:Create(header, tweenInfo, { BackgroundColor3 = Theme.Sidebar }):Play()
+		TweenService:Create(headerBottomFill, tweenInfo, { BackgroundColor3 = Theme.Sidebar }):Play()
+		TweenService:Create(sidebar, tweenInfo, { BackgroundColor3 = Theme.Sidebar }):Play()
+		TweenService:Create(searchBoxFrame, tweenInfo, { BackgroundColor3 = Theme.Card }):Play()
+		TweenService:Create(closeBtn, tweenInfo, { BackgroundColor3 = Theme.Card, TextColor3 = Theme.SubText }):Play()
+		TweenService:Create(toggleButton, tweenInfo, {
+			BackgroundColor3 = mainFrame.Visible and Theme.Sidebar or Theme.Accent,
+			TextColor3 = Theme.Text,
+		}):Play()
+
+		if mainStroke then mainStroke.Color = Theme.Stroke end
+		if searchStroke then searchStroke.Color = Theme.Stroke end
+		if closeStroke then closeStroke.Color = Theme.Stroke end
+		if toggleStroke then toggleStroke.Color = Theme.Accent end
+
+		titleLabel.TextColor3 = Theme.Text
+		subtitleLabel.TextColor3 = Theme.SubText
+		searchInput.TextColor3 = Theme.Text
+		searchInput.PlaceholderColor3 = Theme.SubText
+		searchIcon.ImageColor3 = (searchInput.Text ~= "") and Theme.Accent or Theme.SubText
+
+		for _, tabObj in ipairs(window.Tabs) do
+			tabObj.Page.ScrollBarImageColor3 = Theme.Accent
+			local isSelected = (window.ActiveTab == tabObj.Name)
+			tabObj.Button.BackgroundColor3 = isSelected and Theme.Card or Theme.Sidebar
+			tabObj.Button.TextColor3 = isSelected and Theme.Text or Theme.SubText
+		end
+
+		for _, listener in ipairs(window._themeListeners) do
+			pcall(listener)
+		end
+	end
+
+	function window:SetThemeColor(key, color3)
+		if typeof(color3) == "Color3" and Theme[key] ~= nil then
+			Theme[key] = color3
+			applyThemeLive()
+		end
+	end
+
+	function window:ApplySurfacePreset(presetName)
+		local preset = SurfacePresets[presetName]
+		if preset then
+			for k, v in pairs(preset) do
+				Theme[k] = v
+			end
+			applyThemeLive()
+		end
+	end
 
 	local function applySearchFilter()
 		local query = string.lower(searchInput.Text or "")
@@ -434,10 +533,6 @@ function Library:CreateWindow(options)
 		searchIcon.ImageColor3 = (searchInput.Text ~= "") and Theme.Accent or Theme.SubText
 		applySearchFilter()
 	end)
-
-	function window:SetVisible(isVisible)
-		setWindowVisible(isVisible)
-	end
 
 	function window:CreateTab(tabName)
 		local page = create("ScrollingFrame", {
@@ -527,7 +622,9 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			create("TextLabel", {
+			local cardStroke = btnCard:FindFirstChildOfClass("UIStroke")
+
+			local label = create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
@@ -539,7 +636,7 @@ function Library:CreateWindow(options)
 				Parent = btnCard,
 			})
 
-			create("TextLabel", {
+			local actionText = create("TextLabel", {
 				Text = "Run",
 				Font = Enum.Font.GothamBold,
 				TextSize = 11,
@@ -550,16 +647,26 @@ function Library:CreateWindow(options)
 				Parent = btnCard,
 			})
 
+			local hovered = false
 			btnCard.MouseEnter:Connect(function()
+				hovered = true
 				TweenService:Create(btnCard, TweenInfo.new(0.12), { BackgroundColor3 = Theme.CardHover }):Play()
 			end)
 			btnCard.MouseLeave:Connect(function()
+				hovered = false
 				TweenService:Create(btnCard, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Card }):Play()
 			end)
 			btnCard.MouseButton1Click:Connect(function()
 				if cfg.Callback then
 					task.spawn(cfg.Callback)
 				end
+			end)
+
+			table.insert(window._themeListeners, function()
+				btnCard.BackgroundColor3 = hovered and Theme.CardHover or Theme.Card
+				if cardStroke then cardStroke.Color = Theme.Stroke end
+				label.TextColor3 = Theme.Text
+				actionText.TextColor3 = Theme.Accent
 			end)
 
 			registerItem(btnCard, itemName)
@@ -580,7 +687,9 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			create("TextLabel", {
+			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+
+			local label = create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
@@ -630,6 +739,14 @@ function Library:CreateWindow(options)
 				setState(not state, true)
 			end)
 
+			table.insert(window._themeListeners, function()
+				card.BackgroundColor3 = Theme.Card
+				if cardStroke then cardStroke.Color = Theme.Stroke end
+				label.TextColor3 = Theme.Text
+				switch.BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff
+				knob.BackgroundColor3 = Theme.Text
+			end)
+
 			registerItem(card, itemName)
 			return {
 				Set = function(_, v)
@@ -660,7 +777,9 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			create("TextLabel", {
+			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+
+			local label = create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
@@ -738,6 +857,15 @@ function Library:CreateWindow(options)
 				end
 			end)
 
+			table.insert(window._themeListeners, function()
+				card.BackgroundColor3 = Theme.Card
+				if cardStroke then cardStroke.Color = Theme.Stroke end
+				label.TextColor3 = Theme.Text
+				valueLabel.TextColor3 = Theme.Accent
+				track.BackgroundColor3 = Theme.ToggleOff
+				fill.BackgroundColor3 = Theme.Accent
+			end)
+
 			registerItem(card, itemName)
 			return {
 				Set = function(_, v)
@@ -785,6 +913,8 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
+			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+
 			local topBtn = create("TextButton", {
 				Text = "",
 				BackgroundTransparency = 1,
@@ -793,7 +923,7 @@ function Library:CreateWindow(options)
 				Parent = card,
 			})
 
-			create("TextLabel", {
+			local title = create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
@@ -840,6 +970,7 @@ function Library:CreateWindow(options)
 					optBtn.TextColor3 = active and Theme.Text or Theme.SubText
 				end
 				valuePill.Text = tostring(selected or "None") .. (isOpen and "  ▴" or "  ▾")
+				valuePill.TextColor3 = Theme.Accent
 			end
 
 			local function setOpen(openState)
@@ -888,6 +1019,13 @@ function Library:CreateWindow(options)
 				setOpen(not isOpen)
 			end)
 
+			table.insert(window._themeListeners, function()
+				card.BackgroundColor3 = Theme.Card
+				if cardStroke then cardStroke.Color = Theme.Stroke end
+				title.TextColor3 = Theme.Text
+				refreshOptionsVisual()
+			end)
+
 			registerItem(card, itemName)
 			return {
 				Set = function(_, newVal)
@@ -914,7 +1052,9 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
-			create("TextLabel", {
+			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+
+			local label = create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
@@ -941,7 +1081,11 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0),
 			})
 
+			local bindStroke = bindBtn:FindFirstChildOfClass("UIStroke")
+
 			local function updateBindLabel()
+				bindBtn.BackgroundColor3 = Theme.Sidebar
+				if bindStroke then bindStroke.Color = Theme.Stroke end
 				if listening then
 					bindBtn.Text = "..."
 					bindBtn.TextColor3 = Theme.Accent
@@ -984,6 +1128,13 @@ function Library:CreateWindow(options)
 				end
 			end)
 
+			table.insert(window._themeListeners, function()
+				card.BackgroundColor3 = Theme.Card
+				if cardStroke then cardStroke.Color = Theme.Stroke end
+				label.TextColor3 = Theme.Text
+				updateBindLabel()
+			end)
+
 			registerItem(card, itemName)
 			return {
 				Set = function(_, newKey)
@@ -1001,19 +1152,72 @@ function Library:CreateWindow(options)
 	return window
 end
 
--- Example usage (Main tab left clean for your own features)
+-- Example usage
 local Win = Library:CreateWindow({
 	Title = "Kerr Hub",
 	Subtitle = "wtf.biyxznd",
 	ToggleKey = Enum.KeyCode.RightShift,
 })
 
-local MainTab = Win:CreateTab("Main")
 local SettingsTab = Win:CreateTab("Settings")
 
+local accentDropdown = SettingsTab:AddDropdown({
+	Name = "Accent Colour",
+	Options = { "Indigo", "Cyan", "Emerald", "Rose", "Amber", "Violet" },
+	Default = "Indigo",
+	Callback = function(selected)
+		local color = AccentPresets[selected]
+		if color then
+			Win:SetThemeColor("Accent", color)
+		end
+	end,
+})
+
+local surfaceDropdown = SettingsTab:AddDropdown({
+	Name = "Surface Theme",
+	Options = { "Midnight", "Obsidian", "Slate" },
+	Default = "Midnight",
+	Callback = function(selected)
+		Win:ApplySurfacePreset(selected)
+	end,
+})
+
+SettingsTab:AddSlider({
+	Name = "Accent Red",
+	Min = 0,
+	Max = 255,
+	Default = 99,
+	Callback = function(r)
+		Win:SetThemeColor("Accent", Color3.fromRGB(r, Theme.Accent.G * 255, Theme.Accent.B * 255))
+	end,
+})
+
+SettingsTab:AddSlider({
+	Name = "Accent Green",
+	Min = 0,
+	Max = 255,
+	Default = 102,
+	Callback = function(g)
+		Win:SetThemeColor("Accent", Color3.fromRGB(Theme.Accent.R * 255, g, Theme.Accent.B * 255))
+	end,
+})
+
+SettingsTab:AddSlider({
+	Name = "Accent Blue",
+	Min = 0,
+	Max = 255,
+	Default = 241,
+	Callback = function(b)
+		Win:SetThemeColor("Accent", Color3.fromRGB(Theme.Accent.R * 255, Theme.Accent.G * 255, b))
+	end,
+})
+
 SettingsTab:AddButton({
-	Name = "Toggle Window Visibility",
+	Name = "Reset Colours",
 	Callback = function()
-		Win:SetVisible(false)
+		Win:ApplySurfacePreset("Midnight")
+		Win:SetThemeColor("Accent", AccentPresets.Indigo)
+		surfaceDropdown:Set("Midnight")
+		accentDropdown:Set("Indigo")
 	end,
 })
