@@ -1,4 +1,4 @@
--- Kerr Hub UI Library (Features-Only Transparency + Unique Glow/Pulse Slider + Slider On/Off + Color Picker + Big Resize Grip + Max 3 2D Notifications)
+-- Kerr Hub UI Library (Working Features Transparency + Renamed "Transparency" Slider + Unique Slider + Slider On/Off + Color Picker + Big Resize Grip + Max 3 2D Notifications)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -323,12 +323,13 @@ function Library:CreateWindow(options)
 	local toggleStroke = toggleButton:FindFirstChildOfClass("UIStroke")
 	local toggleScale = create("UIScale", { Scale = 1, Parent = toggleButton })
 
+	-- Transparent root container so ContentArea transparency reveals the game behind features while Header & Sidebar stay solid
 	local mainFrame = create("Frame", {
 		Name = "MainFrame",
 		Size = baseSize,
 		Position = UDim2.fromScale(0.5, 0.5) - UDim2.fromOffset(baseSize.X.Offset / 2, baseSize.Y.Offset / 2),
 		BackgroundColor3 = Theme.Background,
-		BackgroundTransparency = 0,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = screenGui,
@@ -344,6 +345,7 @@ function Library:CreateWindow(options)
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
+		ZIndex = 3,
 		Active = true,
 		Parent = mainFrame,
 	}, {
@@ -356,6 +358,7 @@ function Library:CreateWindow(options)
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
+		ZIndex = 3,
 		Parent = header,
 	})
 
@@ -368,6 +371,7 @@ function Library:CreateWindow(options)
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		BackgroundTransparency = 1,
+		ZIndex = 4,
 		Position = hasSubtitle and UDim2.fromOffset(16, 8) or UDim2.fromOffset(16, 0),
 		Size = hasSubtitle and UDim2.new(0.45, 0, 0, 18) or UDim2.new(0.45, 0, 1, 0),
 		Parent = header,
@@ -381,6 +385,7 @@ function Library:CreateWindow(options)
 			TextColor3 = Theme.SubText,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			BackgroundTransparency = 1,
+			ZIndex = 4,
 			Position = UDim2.fromOffset(16, 25),
 			Size = UDim2.new(0.45, 0, 0, 14),
 			Parent = header,
@@ -394,6 +399,7 @@ function Library:CreateWindow(options)
 		BackgroundTransparency = 0,
 		Size = UDim2.fromOffset(164, 28),
 		Position = UDim2.new(1, -212, 0.5, -14),
+		ZIndex = 4,
 		Parent = header,
 	}, {
 		corner(7),
@@ -407,6 +413,7 @@ function Library:CreateWindow(options)
 		ImageRectSize = Vector2.new(36, 36),
 		ImageColor3 = Theme.SubText,
 		BackgroundTransparency = 1,
+		ZIndex = 5,
 		Position = UDim2.fromOffset(7, 6),
 		Size = UDim2.fromOffset(15, 15),
 		Parent = searchBoxFrame,
@@ -423,6 +430,7 @@ function Library:CreateWindow(options)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ClearTextOnFocus = false,
 		BackgroundTransparency = 1,
+		ZIndex = 5,
 		Position = UDim2.fromOffset(27, 0),
 		Size = UDim2.new(1, -31, 1, 0),
 		Parent = searchBoxFrame,
@@ -438,6 +446,7 @@ function Library:CreateWindow(options)
 		Size = UDim2.fromOffset(28, 28),
 		Position = UDim2.new(1, -40, 0.5, -14),
 		AutoButtonColor = false,
+		ZIndex = 4,
 		Parent = header,
 	}, {
 		corner(6),
@@ -533,7 +542,7 @@ function Library:CreateWindow(options)
 		Parent = mainFrame,
 	})
 
-	registerFeatureTransparency(contentArea, 0.04)
+	registerFeatureTransparency(contentArea, 0)
 
 	-- Transparent Bottom-Right Resize Grip (Larger Hitbox for Big Window Resizing)
 	local resizeGrip = create("TextButton", {
@@ -1085,7 +1094,6 @@ function Library:CreateWindow(options)
 				Parent = card,
 			})
 
-			-- Unique Pill Badge for Live Value
 			local valuePill = create("Frame", {
 				BackgroundColor3 = Theme.Sidebar,
 				BackgroundTransparency = 0.2,
@@ -1133,7 +1141,6 @@ function Library:CreateWindow(options)
 
 			local enableKnobScale = create("UIScale", { Scale = 1, Parent = enableKnob })
 
-			-- Styled Track with Tick Notches & Gradient Fill
 			local track = create("Frame", {
 				BackgroundColor3 = Theme.ToggleOff,
 				Position = UDim2.fromOffset(12, 35),
@@ -1375,7 +1382,7 @@ function Library:CreateWindow(options)
 			cfg = cfg or {}
 			local defaultPct = math.clamp(math.floor((tonumber(cfg.Default) or (Theme.MenuTransparency * 100)) + 0.5), 0, 85)
 			return tabObj:AddSlider({
-				Name = cfg.Name or "Features Transparency",
+				Name = cfg.Name or "Transparency",
 				Min = 0,
 				Max = 85,
 				Default = defaultPct,
@@ -2019,11 +2026,11 @@ local Win = Library:CreateWindow({
 local SettingsTab = Win:CreateTab("Settings")
 
 SettingsTab:AddTransparencySlider({
-	Name = "Features Transparency",
+	Name = "Transparency",
 	Default = 0,
 	Enabled = true,
 	Callback = function(transparencyDecimal, pct)
-		print("Features transparency:", pct .. "% (" .. tostring(transparencyDecimal) .. ")")
+		print("Transparency:", pct .. "% (" .. tostring(transparencyDecimal) .. ")")
 	end,
 })
 
