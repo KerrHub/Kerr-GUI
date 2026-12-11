@@ -1,4 +1,4 @@
--- Kerr Hub UI Library (GitHub Module Ready)
+-- Kerr Hub UI Library (Standalone Module for GitHub)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -24,7 +24,7 @@ local function getParentGui()
 	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local DefaultTheme = {
+local Theme = {
 	Background = Color3.fromRGB(16, 17, 22),
 	Sidebar = Color3.fromRGB(21, 23, 30),
 	Card = Color3.fromRGB(27, 29, 38),
@@ -36,32 +36,13 @@ local DefaultTheme = {
 	SubText = Color3.fromRGB(150, 156, 175),
 	ToggleOff = Color3.fromRGB(52, 56, 72),
 	Disabled = Color3.fromRGB(95, 100, 118),
-	MenuTransparency = 0,
-}
-
-local Theme = {
-	Background = DefaultTheme.Background,
-	Sidebar = DefaultTheme.Sidebar,
-	Card = DefaultTheme.Card,
-	CardHover = DefaultTheme.CardHover,
-	CardActive = DefaultTheme.CardActive,
-	Stroke = DefaultTheme.Stroke,
-	Accent = DefaultTheme.Accent,
-	Text = DefaultTheme.Text,
-	SubText = DefaultTheme.SubText,
-	ToggleOff = DefaultTheme.ToggleOff,
-	Disabled = DefaultTheme.Disabled,
-	MenuTransparency = DefaultTheme.MenuTransparency,
 }
 
 local SmoothOut = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local PopSpring = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local FastOut = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-local Library = {
-	Theme = Theme,
-	DefaultTheme = DefaultTheme,
-}
+local Library = {}
 Library.__index = Library
 
 local function create(className, props, children)
@@ -260,13 +241,12 @@ function Library:CreateWindow(options)
 	local titleText = options.Title or "Kerr Hub"
 	local subtitleText = options.Subtitle or ""
 	local toggleKey = options.ToggleKey or Enum.KeyCode.RightShift
-	local baseSize = options.Size or UDim2.fromOffset(580, 380)
-	local minSize = options.MinSize or Vector2.new(360, 240)
-	local maxSize = options.MaxSize or Vector2.new(1280, 860)
-	local defaultAccent = typeof(options.Accent) == "Color3" and options.Accent or DefaultTheme.Accent
-	local initialTransparency = math.clamp(tonumber(options.MenuTransparency) or 0, 0, 0.85)
-	Theme.Accent = defaultAccent
-	Theme.MenuTransparency = initialTransparency
+	local baseSize = options.Size or UDim2.fromOffset(720, 460)
+	local minSize = options.MinSize or Vector2.new(440, 300)
+	local maxSize = options.MaxSize or Vector2.new(1360, 920)
+	if typeof(options.Accent) == "Color3" then
+		Theme.Accent = options.Accent
+	end
 
 	local parentGui = getParentGui()
 	local existing = parentGui:FindFirstChild("KerrHub_UI")
@@ -282,23 +262,12 @@ function Library:CreateWindow(options)
 	})
 
 	local accentListeners = {}
-	local featureTransparencyListeners = {}
 
 	local function registerAccentElement(callback)
 		table.insert(accentListeners, callback)
 		callback(Theme.Accent)
 	end
 
-	local function registerFeatureTransparency(guiObj, baseOffset)
-		local offset = tonumber(baseOffset) or 0
-		table.insert(featureTransparencyListeners, {
-			Object = guiObj,
-			Offset = offset,
-		})
-		guiObj.BackgroundTransparency = math.clamp(Theme.MenuTransparency + offset, 0, 0.92)
-	end
-
-	-- Notification Stack (Max 3 Active Cards)
 	local maxNotifications = 3
 	local activeNotifications = {}
 
@@ -336,7 +305,7 @@ function Library:CreateWindow(options)
 		Parent = screenGui,
 	}, {
 		corner("round"),
-		stroke(Theme.Accent, 2, 0.1),
+		stroke(Theme.Accent, 2, 0),
 	})
 
 	local toggleStroke = toggleButton:FindFirstChildOfClass("UIStroke")
@@ -347,19 +316,21 @@ function Library:CreateWindow(options)
 		Size = baseSize,
 		Position = UDim2.fromScale(0.5, 0.5) - UDim2.fromOffset(baseSize.X.Offset / 2, baseSize.Y.Offset / 2),
 		BackgroundColor3 = Theme.Background,
-		BackgroundTransparency = 1,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = screenGui,
 	}, {
 		corner(12),
 		stroke(Theme.Stroke, 1, 0),
+		create("UIScale", { Scale = 1 }),
 	})
 
-	-- Top Header (Solid)
+	local mainScale = mainFrame:FindFirstChildOfClass("UIScale")
+
 	local header = create("Frame", {
 		Name = "Header",
-		Size = UDim2.new(1, 0, 0, 48),
+		Size = UDim2.new(1, 0, 0, 50),
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
@@ -372,7 +343,7 @@ function Library:CreateWindow(options)
 
 	create("Frame", {
 		Size = UDim2.new(1, 0, 0, 12),
-		Position = UDim2.fromOffset(0, 36),
+		Position = UDim2.fromOffset(0, 38),
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
@@ -385,7 +356,7 @@ function Library:CreateWindow(options)
 	create("TextLabel", {
 		Text = titleText,
 		Font = Enum.Font.GothamBold,
-		TextSize = 15,
+		TextSize = 16,
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		BackgroundTransparency = 1,
@@ -404,19 +375,18 @@ function Library:CreateWindow(options)
 			TextXAlignment = Enum.TextXAlignment.Left,
 			BackgroundTransparency = 1,
 			ZIndex = 4,
-			Position = UDim2.fromOffset(16, 25),
+			Position = UDim2.fromOffset(16, 26),
 			Size = UDim2.new(0.45, 0, 0, 14),
 			Parent = header,
 		})
 	end
 
-	-- Search Bar (Solid)
 	local searchBoxFrame = create("Frame", {
 		Name = "SearchBar",
 		BackgroundColor3 = Theme.Card,
 		BackgroundTransparency = 0,
-		Size = UDim2.fromOffset(164, 28),
-		Position = UDim2.new(1, -212, 0.5, -14),
+		Size = UDim2.fromOffset(176, 28),
+		Position = UDim2.new(1, -224, 0.5, -14),
 		ZIndex = 4,
 		Parent = header,
 	}, {
@@ -476,12 +446,22 @@ function Library:CreateWindow(options)
 	end)
 
 	local function setWindowVisible(isVisible)
-		mainFrame.Visible = not not isVisible
+		local show = not not isVisible
+		if show then
+			mainFrame.Visible = true
+			if mainScale then
+				mainScale.Scale = 0.92
+				TweenService:Create(mainScale, PopSpring, { Scale = 1 }):Play()
+			end
+		else
+			mainFrame.Visible = false
+		end
+
 		TweenService:Create(toggleButton, SmoothOut, {
-			BackgroundColor3 = mainFrame.Visible and Theme.Sidebar or Theme.Accent,
+			BackgroundColor3 = show and Theme.Sidebar or Theme.Accent,
 		}):Play()
 		TweenService:Create(toggleScale, PopSpring, {
-			Scale = mainFrame.Visible and 1 or 1.06,
+			Scale = show and 1 or 1.06,
 		}):Play()
 		task.delay(0.16, function()
 			if toggleScale and toggleScale.Parent then
@@ -523,12 +503,11 @@ function Library:CreateWindow(options)
 		setWindowVisible(not mainFrame.Visible)
 	end)
 
-	-- Sidebar (Solid)
-	local sidebarWidth = 148
+	local sidebarWidth = 160
 	local sidebar = create("Frame", {
 		Name = "Sidebar",
-		Size = UDim2.new(0, sidebarWidth, 1, -48),
-		Position = UDim2.fromOffset(0, 48),
+		Size = UDim2.new(0, sidebarWidth, 1, -50),
+		Position = UDim2.fromOffset(0, 50),
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
@@ -549,31 +528,28 @@ function Library:CreateWindow(options)
 		Parent = sidebar,
 	})
 
-	-- Content Container (Features area)
 	local contentArea = create("Frame", {
 		Name = "ContentArea",
-		Size = UDim2.new(1, -sidebarWidth, 1, -48),
-		Position = UDim2.fromOffset(sidebarWidth, 48),
+		Size = UDim2.new(1, -sidebarWidth, 1, -50),
+		Position = UDim2.fromOffset(sidebarWidth, 50),
 		BackgroundColor3 = Theme.Background,
+		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 2,
 		Parent = mainFrame,
 	})
 
-	registerFeatureTransparency(contentArea, 0)
-
-	-- Bottom-Right Resize Grip
 	local resizeGrip = create("TextButton", {
 		Name = "BottomRightResizeGrip",
 		Text = "◢",
 		Font = Enum.Font.GothamBold,
 		TextSize = 15,
 		TextColor3 = Theme.SubText,
-		TextTransparency = 0.45,
+		TextTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 		BackgroundColor3 = Theme.Card,
-		BackgroundTransparency = 1,
+		BackgroundTransparency = 0,
 		Size = UDim2.fromOffset(34, 34),
 		Position = UDim2.new(1, -36, 1, -36),
 		ZIndex = 25,
@@ -582,6 +558,7 @@ function Library:CreateWindow(options)
 		Parent = mainFrame,
 	}, {
 		corner(7),
+		stroke(Theme.Stroke, 1, 0),
 	})
 
 	local isResizingGrip = false
@@ -589,8 +566,7 @@ function Library:CreateWindow(options)
 	resizeGrip.MouseEnter:Connect(function()
 		TweenService:Create(resizeGrip, FastOut, {
 			TextColor3 = Theme.Accent,
-			TextTransparency = 0,
-			BackgroundTransparency = 0.65,
+			BackgroundColor3 = Theme.CardHover,
 		}):Play()
 	end)
 
@@ -598,8 +574,7 @@ function Library:CreateWindow(options)
 		if not isResizingGrip then
 			TweenService:Create(resizeGrip, SmoothOut, {
 				TextColor3 = Theme.SubText,
-				TextTransparency = 0.45,
-				BackgroundTransparency = 1,
+				BackgroundColor3 = Theme.Card,
 			}):Play()
 		end
 	end)
@@ -608,8 +583,7 @@ function Library:CreateWindow(options)
 		isResizingGrip = active
 		TweenService:Create(resizeGrip, FastOut, {
 			TextColor3 = active and Theme.Accent or Theme.SubText,
-			TextTransparency = active and 0 or 0.45,
-			BackgroundTransparency = active and 0.6 or 1,
+			BackgroundColor3 = active and Theme.CardActive or Theme.Card,
 		}):Play()
 	end)
 
@@ -622,9 +596,6 @@ function Library:CreateWindow(options)
 	local window = {
 		Tabs = {},
 		ActiveTab = nil,
-		DefaultAccent = defaultAccent,
-		DefaultTransparency = initialTransparency,
-		_syncCallbacks = {},
 	}
 
 	local function applySearchFilter()
@@ -657,25 +628,6 @@ function Library:CreateWindow(options)
 		}):Play()
 	end
 
-	function window:SetMenuTransparency(value)
-		local clamped = math.clamp(tonumber(value) or 0, 0, 0.85)
-		Theme.MenuTransparency = clamped
-		for i = #featureTransparencyListeners, 1, -1 do
-			local item = featureTransparencyListeners[i]
-			if item.Object and item.Object.Parent then
-				TweenService:Create(item.Object, FastOut, {
-					BackgroundTransparency = math.clamp(clamped + item.Offset, 0, 0.92),
-				}):Play()
-			else
-				table.remove(featureTransparencyListeners, i)
-			end
-		end
-	end
-
-	function window:GetMenuTransparency()
-		return Theme.MenuTransparency
-	end
-
 	function window:SetAccent(newColor)
 		if typeof(newColor) ~= "Color3" then
 			return
@@ -683,14 +635,6 @@ function Library:CreateWindow(options)
 		Theme.Accent = newColor
 		for _, listener in ipairs(accentListeners) do
 			pcall(listener, newColor)
-		end
-	end
-
-	function window:ResetSettings()
-		window:SetAccent(window.DefaultAccent)
-		window:SetMenuTransparency(window.DefaultTransparency)
-		for _, cb in ipairs(window._syncCallbacks) do
-			pcall(cb, window.DefaultAccent, window.DefaultTransparency)
 		end
 	end
 
@@ -746,24 +690,24 @@ function Library:CreateWindow(options)
 		local toast = create("Frame", {
 			Name = "NotifyCard",
 			BackgroundColor3 = Color3.fromRGB(36, 38, 46),
-			BackgroundTransparency = 0.08,
+			BackgroundTransparency = 0,
 			Position = UDim2.fromOffset(cardWidth + 16, 0),
 			Size = UDim2.fromOffset(cardWidth, cardHeight),
 			Parent = holder,
 		}, {
 			corner(6),
-			stroke(Color3.fromRGB(64, 68, 82), 1, 0.25),
+			stroke(Color3.fromRGB(64, 68, 82), 1, 0),
 		})
 
 		local badgeBox = create("Frame", {
 			BackgroundColor3 = Color3.fromRGB(48, 51, 62),
-			BackgroundTransparency = 0.1,
+			BackgroundTransparency = 0,
 			Position = UDim2.fromOffset(10, 12),
 			Size = UDim2.fromOffset(30, 30),
 			Parent = toast,
 		}, {
 			corner(5),
-			stroke(Color3.fromRGB(82, 87, 104), 1, 0.35),
+			stroke(Color3.fromRGB(82, 87, 104), 1, 0),
 		})
 
 		create("Frame", {
@@ -967,6 +911,7 @@ function Library:CreateWindow(options)
 			local btnCard = create("TextButton", {
 				Text = "",
 				BackgroundColor3 = Theme.Card,
+				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, 38),
 				AutoButtonColor = false,
 				Parent = page,
@@ -974,8 +919,6 @@ function Library:CreateWindow(options)
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(btnCard, 0.05)
 
 			create("TextLabel", {
 				Text = itemName,
@@ -1025,14 +968,13 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
+				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, 38),
 				Parent = page,
 			}, {
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(card, 0.05)
 
 			create("TextLabel", {
 				Text = itemName,
@@ -1136,14 +1078,13 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
+				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, 56),
 				Parent = page,
 			}, {
 				corner(9),
 				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(card, 0.05)
 
 			local cardStroke = card:FindFirstChildOfClass("UIStroke")
 
@@ -1161,13 +1102,13 @@ function Library:CreateWindow(options)
 
 			local valuePill = create("Frame", {
 				BackgroundColor3 = Theme.Sidebar,
-				BackgroundTransparency = 0.2,
+				BackgroundTransparency = 0,
 				Position = UDim2.new(1, -104, 0, 6),
 				Size = UDim2.fromOffset(50, 18),
 				Parent = card,
 			}, {
 				corner("round"),
-				stroke(enabled and Theme.Accent or Theme.Stroke, 1, 0.45),
+				stroke(enabled and Theme.Accent or Theme.Stroke, 1, 0),
 			})
 
 			local pillStroke = valuePill:FindFirstChildOfClass("UIStroke")
@@ -1218,7 +1159,7 @@ function Library:CreateWindow(options)
 			for i = 1, 3 do
 				create("Frame", {
 					BackgroundColor3 = Theme.Text,
-					BackgroundTransparency = 0.78,
+					BackgroundTransparency = 0,
 					BorderSizePixel = 0,
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(i / 4, 0.5),
@@ -1251,8 +1192,8 @@ function Library:CreateWindow(options)
 				Size = UDim2.fromOffset(20, 20),
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.new(initRatio, 0, 0.5, 0),
-				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = enabled and 0.72 or 1,
+				BackgroundColor3 = enabled and Theme.Accent or Theme.CardHover,
+				BackgroundTransparency = 0,
 				ZIndex = 4,
 				Parent = track,
 			}, {
@@ -1275,8 +1216,8 @@ function Library:CreateWindow(options)
 			local thumbHaloScale = create("UIScale", { Scale = 1, Parent = thumbHalo })
 
 			registerAccentElement(function(newAccent)
-				thumbHalo.BackgroundColor3 = newAccent
 				if enabled then
+					thumbHalo.BackgroundColor3 = newAccent
 					valueLabel.TextColor3 = newAccent
 					enableSwitch.BackgroundColor3 = newAccent
 					fill.BackgroundColor3 = newAccent
@@ -1343,7 +1284,8 @@ function Library:CreateWindow(options)
 					BackgroundColor3 = enabled and Theme.Text or Theme.Disabled,
 				}):Play()
 				TweenService:Create(thumbHalo, SmoothOut, {
-					BackgroundTransparency = enabled and 0.72 or 1,
+					BackgroundTransparency = enabled and 0 or 0,
+					BackgroundColor3 = enabled and Theme.Accent or Theme.CardHover,
 				}):Play()
 				if pillStroke then
 					TweenService:Create(pillStroke, SmoothOut, {
@@ -1399,7 +1341,6 @@ function Library:CreateWindow(options)
 					sliding = true
 					activeSlideInput = input
 					TweenService:Create(thumbHaloScale, PopSpring, { Scale = 1.28 }):Play()
-					TweenService:Create(thumbHalo, FastOut, { BackgroundTransparency = 0.45 }):Play()
 					TweenService:Create(pillScale, PopSpring, { Scale = 1.08 }):Play()
 					if cardStroke then
 						TweenService:Create(cardStroke, FastOut, { Color = Theme.Accent }):Play()
@@ -1421,7 +1362,6 @@ function Library:CreateWindow(options)
 					sliding = false
 					activeSlideInput = nil
 					TweenService:Create(thumbHaloScale, PopSpring, { Scale = 1 }):Play()
-					TweenService:Create(thumbHalo, SmoothOut, { BackgroundTransparency = enabled and 0.72 or 1 }):Play()
 					TweenService:Create(pillScale, SmoothOut, { Scale = 1 }):Play()
 					if cardStroke then
 						TweenService:Create(cardStroke, SmoothOut, { Color = Theme.Stroke }):Play()
@@ -1444,38 +1384,6 @@ function Library:CreateWindow(options)
 					return enabled
 				end,
 			}
-		end
-
-		function tabObj:AddTransparencySlider(cfg)
-			cfg = cfg or {}
-			local defaultPct = math.clamp(math.floor((tonumber(cfg.Default) or (Theme.MenuTransparency * 100)) + 0.5), 0, 85)
-			local sliderApi = tabObj:AddSlider({
-				Name = cfg.Name or "Transparency",
-				Min = 0,
-				Max = 85,
-				Default = defaultPct,
-				Suffix = "%",
-				Enabled = (cfg.Enabled == nil) and true or (cfg.Enabled == true),
-				Callback = function(val, isOn)
-					if isOn and val ~= nil then
-						local tVal = val / 100
-						window:SetMenuTransparency(tVal)
-						if cfg.Callback then
-							task.spawn(cfg.Callback, tVal, val)
-						end
-					elseif not isOn then
-						window:SetMenuTransparency(0)
-					end
-				end,
-			})
-
-			table.insert(window._syncCallbacks, function(_, resetTransparency)
-				local resetPct = math.clamp(math.floor((tonumber(resetTransparency) or 0) * 100 + 0.5), 0, 85)
-				sliderApi:SetEnabled(true, false)
-				sliderApi:Set(resetPct, false)
-			end)
-
-			return sliderApi
 		end
 
 		function tabObj:AddDropdown(cfg)
@@ -1504,6 +1412,7 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
+				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, headerHeight),
 				ClipsDescendants = true,
 				Parent = page,
@@ -1511,8 +1420,6 @@ function Library:CreateWindow(options)
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(card, 0.05)
 
 			local topBtn = create("TextButton", {
 				Text = "",
@@ -1603,6 +1510,7 @@ function Library:CreateWindow(options)
 					TextSize = 12,
 					TextColor3 = Theme.SubText,
 					BackgroundColor3 = Theme.Sidebar,
+					BackgroundTransparency = 0,
 					Size = UDim2.new(1, 0, 0, rowHeight),
 					AutoButtonColor = false,
 					Parent = listHolder,
@@ -1655,14 +1563,13 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
+				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, 38),
 				Parent = page,
 			}, {
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(card, 0.05)
 
 			create("TextLabel", {
 				Text = itemName,
@@ -1682,6 +1589,7 @@ function Library:CreateWindow(options)
 				TextSize = 11,
 				TextColor3 = Theme.Text,
 				BackgroundColor3 = Theme.Sidebar,
+				BackgroundTransparency = 0,
 				Size = UDim2.fromOffset(86, 24),
 				Position = UDim2.new(1, -98, 0.5, -12),
 				AutoButtonColor = false,
@@ -1778,6 +1686,7 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
+				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, collapsedHeight),
 				ClipsDescendants = true,
 				Parent = page,
@@ -1785,8 +1694,6 @@ function Library:CreateWindow(options)
 				corner(8),
 				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(card, 0.05)
 
 			local topRow = create("Frame", {
 				BackgroundTransparency = 1,
@@ -1824,28 +1731,28 @@ function Library:CreateWindow(options)
 			local previewBtn = create("TextButton", {
 				Text = "",
 				BackgroundColor3 = currentColor,
+				BackgroundTransparency = 0,
 				Size = UDim2.fromOffset(36, 22),
 				Position = UDim2.new(1, -48, 0.5, -11),
 				AutoButtonColor = false,
 				Parent = topRow,
 			}, {
 				corner(6),
-				stroke(Theme.Text, 1, 0.35),
+				stroke(Theme.Text, 1, 0),
 			})
 
 			addTouchAnimation(previewBtn, 0.92, nil, nil)
 
 			local pickerBody = create("Frame", {
 				BackgroundColor3 = Theme.Sidebar,
+				BackgroundTransparency = 0,
 				Position = UDim2.fromOffset(10, collapsedHeight + 2),
 				Size = UDim2.new(1, -20, 0, expandedHeight - collapsedHeight - 12),
 				Parent = card,
 			}, {
 				corner(8),
-				stroke(Theme.Stroke, 1, 0.2),
+				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(pickerBody, 0.04)
 
 			local svBox = create("Frame", {
 				Name = "SVBox",
@@ -1855,7 +1762,7 @@ function Library:CreateWindow(options)
 				Parent = pickerBody,
 			}, {
 				corner(6),
-				stroke(Theme.Stroke, 1, 0.2),
+				stroke(Theme.Stroke, 1, 0),
 			})
 
 			create("Frame", {
@@ -1938,6 +1845,7 @@ function Library:CreateWindow(options)
 
 			local hexFrame = create("Frame", {
 				BackgroundColor3 = Theme.Card,
+				BackgroundTransparency = 0,
 				Position = UDim2.new(1, -96, 0, 105),
 				Size = UDim2.fromOffset(86, 22),
 				Parent = pickerBody,
@@ -1945,8 +1853,6 @@ function Library:CreateWindow(options)
 				corner(6),
 				stroke(Theme.Stroke, 1, 0),
 			})
-
-			registerFeatureTransparency(hexFrame, 0.04)
 
 			local hexBox = create("TextBox", {
 				Text = colorToHex(currentColor),
@@ -1981,12 +1887,13 @@ function Library:CreateWindow(options)
 					local dot = create("TextButton", {
 						Text = "",
 						BackgroundColor3 = presetCol,
+						BackgroundTransparency = 0,
 						Size = UDim2.fromOffset(14, 14),
 						AutoButtonColor = false,
 						Parent = swatchRow,
 					}, {
 						corner("round"),
-						stroke(Theme.Text, 1, 0.5),
+						stroke(Theme.Text, 1, 0),
 					})
 
 					dot.MouseButton1Click:Connect(function()
@@ -2070,48 +1977,20 @@ function Library:CreateWindow(options)
 				}):Play()
 			end)
 
-			local function setColorInternal(newCol, fireCallback)
-				if typeof(newCol) == "Color3" then
-					h, s, v = Color3.toHSV(newCol)
-					syncColorVisuals(fireCallback)
-				end
-			end
-
-			table.insert(window._syncCallbacks, function(resetAccent)
-				setColorInternal(resetAccent, false)
-			end)
-
 			syncColorVisuals(false)
 			registerItem(card, itemName)
 
 			return {
-				Set = function(_, newCol, fireCallback)
-					setColorInternal(newCol, fireCallback ~= false)
+				Set = function(_, newCol)
+					if typeof(newCol) == "Color3" then
+						h, s, v = Color3.toHSV(newCol)
+						syncColorVisuals(true)
+					end
 				end,
 				Get = function()
 					return currentColor
 				end,
 			}
-		end
-
-		function tabObj:AddResetButton(cfg)
-			cfg = cfg or {}
-			return tabObj:AddButton({
-				Name = cfg.Name or "Reset",
-				ActionText = cfg.ActionText or "Reset",
-				Callback = function()
-					window:ResetSettings()
-					if cfg.Callback then
-						task.spawn(cfg.Callback)
-					end
-					window:Notify({
-						Title = "Reset Complete",
-						Message = "Default accent & 0% transparency restored",
-						Duration = 2,
-						Accent = window.DefaultAccent,
-					})
-				end,
-			})
 		end
 
 		return tabObj
