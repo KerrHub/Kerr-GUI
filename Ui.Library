@@ -1,4 +1,4 @@
--- Kerr Hub UI Library (Color Picker with Swatches + SV Box + Hue Bar + Hex + Live Accent)
+-- Kerr Hub UI Library (Big Unique Title Font + Top-Right 2D Notifications + Color Picker + Touch Grip)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -235,8 +235,8 @@ function Library:CreateWindow(options)
 	local subtitleText = options.Subtitle or ""
 	local toggleKey = options.ToggleKey or Enum.KeyCode.RightShift
 	local baseSize = options.Size or UDim2.fromOffset(580, 380)
-	local minSize = options.MinSize or Vector2.new(380, 250)
-	local maxSize = options.MaxSize or Vector2.new(860, 620)
+	local minSize = options.MinSize or Vector2.new(360, 240)
+	local maxSize = options.MaxSize or Vector2.new(1280, 860)
 
 	local parentGui = getParentGui()
 	local existing = parentGui:FindFirstChild("KerrHub_UI")
@@ -251,6 +251,25 @@ function Library:CreateWindow(options)
 		Parent = parentGui,
 	})
 
+	-- Small 2D Notification Stack (Top-Right Corner)
+	local notifyContainer = create("Frame", {
+		Name = "NotifyTopRightStack",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 14),
+		Size = UDim2.fromOffset(236, 420),
+		ZIndex = 50,
+		Parent = screenGui,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Vertical,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Top,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 7),
+		}),
+	})
+
 	local accentListeners = {}
 
 	local function registerAccentElement(callback)
@@ -261,8 +280,8 @@ function Library:CreateWindow(options)
 	local toggleButton = create("TextButton", {
 		Name = "RoundToggleButton",
 		Text = "KH",
-		Font = Enum.Font.GothamBlack,
-		TextSize = 16,
+		Font = Enum.Font.FredokaOne,
+		TextSize = 18,
 		TextColor3 = Theme.Text,
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0.05,
@@ -294,9 +313,10 @@ function Library:CreateWindow(options)
 	})
 
 	-- Top Header
+	local headerHeight = 52
 	local header = create("Frame", {
 		Name = "Header",
-		Size = UDim2.new(1, 0, 0, 48),
+		Size = UDim2.new(1, 0, 0, headerHeight),
 		BackgroundColor3 = Theme.Sidebar,
 		BorderSizePixel = 0,
 		Active = true,
@@ -307,7 +327,7 @@ function Library:CreateWindow(options)
 
 	create("Frame", {
 		Size = UDim2.new(1, 0, 0, 12),
-		Position = UDim2.fromOffset(0, 36),
+		Position = UDim2.fromOffset(0, headerHeight - 12),
 		BackgroundColor3 = Theme.Sidebar,
 		BorderSizePixel = 0,
 		Parent = header,
@@ -315,17 +335,33 @@ function Library:CreateWindow(options)
 
 	local hasSubtitle = subtitleText ~= ""
 
-	create("TextLabel", {
+	-- Big & Unique Display Title for Kerr Hub
+	local titleLabel = create("TextLabel", {
+		Name = "HubTitle",
 		Text = titleText,
-		Font = Enum.Font.GothamBold,
-		TextSize = 15,
+		Font = Enum.Font.FredokaOne,
+		TextSize = 22,
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
 		BackgroundTransparency = 1,
-		Position = hasSubtitle and UDim2.fromOffset(16, 8) or UDim2.fromOffset(16, 0),
-		Size = hasSubtitle and UDim2.new(0.45, 0, 0, 18) or UDim2.new(0.45, 0, 1, 0),
+		Position = hasSubtitle and UDim2.fromOffset(15, 4) or UDim2.fromOffset(15, 0),
+		Size = hasSubtitle and UDim2.new(0.46, -15, 0, 28) or UDim2.new(0.46, -15, 1, 0),
 		Parent = header,
+	}, {
+		create("UIStroke", {
+			Color = Theme.Accent,
+			Thickness = 1.15,
+			Transparency = 0.35,
+		}),
 	})
+
+	local titleStroke = titleLabel:FindFirstChildOfClass("UIStroke")
+	registerAccentElement(function(newAccent)
+		if titleStroke then
+			titleStroke.Color = newAccent
+		end
+	end)
 
 	if hasSubtitle then
 		create("TextLabel", {
@@ -335,7 +371,7 @@ function Library:CreateWindow(options)
 			TextColor3 = Theme.SubText,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(16, 25),
+			Position = UDim2.fromOffset(16, 30),
 			Size = UDim2.new(0.45, 0, 0, 14),
 			Parent = header,
 		})
@@ -450,8 +486,8 @@ function Library:CreateWindow(options)
 	local sidebarWidth = 148
 	local sidebar = create("Frame", {
 		Name = "Sidebar",
-		Size = UDim2.new(0, sidebarWidth, 1, -48),
-		Position = UDim2.fromOffset(0, 48),
+		Size = UDim2.new(0, sidebarWidth, 1, -headerHeight),
+		Position = UDim2.fromOffset(0, headerHeight),
 		BackgroundColor3 = Theme.Sidebar,
 		BorderSizePixel = 0,
 		Parent = mainFrame,
@@ -473,33 +509,33 @@ function Library:CreateWindow(options)
 	-- Content Container
 	local contentArea = create("Frame", {
 		Name = "ContentArea",
-		Size = UDim2.new(1, -sidebarWidth, 1, -48),
-		Position = UDim2.fromOffset(sidebarWidth, 48),
+		Size = UDim2.new(1, -sidebarWidth, 1, -headerHeight),
+		Position = UDim2.fromOffset(sidebarWidth, headerHeight),
 		BackgroundColor3 = Theme.Background,
 		BorderSizePixel = 0,
 		Parent = mainFrame,
 	})
 
-	-- Transparent Bottom-Right Resize Grip
+	-- Transparent Bottom-Right Resize Grip (Larger Hitbox for Big Window Resizing)
 	local resizeGrip = create("TextButton", {
 		Name = "BottomRightResizeGrip",
 		Text = "◢",
 		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		TextSize = 15,
 		TextColor3 = Theme.SubText,
 		TextTransparency = 0.45,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 		BackgroundColor3 = Theme.Card,
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(28, 28),
-		Position = UDim2.new(1, -30, 1, -30),
+		Size = UDim2.fromOffset(34, 34),
+		Position = UDim2.new(1, -36, 1, -36),
 		ZIndex = 25,
 		Active = true,
 		AutoButtonColor = false,
 		Parent = mainFrame,
 	}, {
-		corner(6),
+		corner(7),
 	})
 
 	local isResizingGrip = false
@@ -564,6 +600,112 @@ function Library:CreateWindow(options)
 		setWindowVisible(isVisible)
 	end
 
+	function window:SetSize(width, height)
+		local w = math.clamp(tonumber(width) or baseSize.X.Offset, minSize.X, maxSize.X)
+		local h = math.clamp(tonumber(height) or baseSize.Y.Offset, minSize.Y, maxSize.Y)
+		TweenService:Create(mainFrame, SmoothOut, {
+			Size = UDim2.fromOffset(w, h),
+		}):Play()
+	end
+
+	function window:Notify(cfg)
+		cfg = type(cfg) == "table" and cfg or {}
+		local nTitle = tostring(cfg.Title or titleText)
+		local nMsg = tostring(cfg.Message or cfg.Content or "")
+		local duration = math.max(tonumber(cfg.Duration) or 3, 0.5)
+		local nAccent = typeof(cfg.Accent) == "Color3" and cfg.Accent or Theme.Accent
+
+		local cardWidth = 228
+		local cardHeight = 52
+
+		local holder = create("Frame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(cardWidth, cardHeight),
+			ClipsDescendants = true,
+			Parent = notifyContainer,
+		})
+
+		local toast = create("Frame", {
+			Name = "Notify2DCard",
+			BackgroundColor3 = Theme.Sidebar,
+			Position = UDim2.fromOffset(cardWidth + 16, 0),
+			Size = UDim2.fromOffset(cardWidth, cardHeight),
+			Parent = holder,
+		}, {
+			corner(7),
+			stroke(Theme.Stroke, 1, 0.1),
+		})
+
+		create("Frame", {
+			BackgroundColor3 = nAccent,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(6, 8),
+			Size = UDim2.fromOffset(3, cardHeight - 16),
+			Parent = toast,
+		}, {
+			corner("round"),
+		})
+
+		create("TextLabel", {
+			Text = nTitle,
+			Font = Enum.Font.GothamBold,
+			TextSize = 11,
+			TextColor3 = Theme.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(15, 7),
+			Size = UDim2.new(1, -24, 0, 14),
+			Parent = toast,
+		})
+
+		create("TextLabel", {
+			Text = nMsg,
+			Font = Enum.Font.Gotham,
+			TextSize = 10,
+			TextColor3 = Theme.SubText,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			TextWrapped = true,
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(15, 21),
+			Size = UDim2.new(1, -24, 0, 22),
+			Parent = toast,
+		})
+
+		local barTrack = create("Frame", {
+			BackgroundColor3 = Theme.ToggleOff,
+			BorderSizePixel = 0,
+			Position = UDim2.new(0, 0, 1, -2),
+			Size = UDim2.new(1, 0, 0, 2),
+			Parent = toast,
+		})
+
+		local barFill = create("Frame", {
+			BackgroundColor3 = nAccent,
+			BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 1, 0),
+			Parent = barTrack,
+		})
+
+		TweenService:Create(toast, SmoothOut, { Position = UDim2.fromOffset(0, 0) }):Play()
+		local progressTween = TweenService:Create(barFill, TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {
+			Size = UDim2.new(0, 0, 1, 0),
+		})
+		progressTween:Play()
+
+		task.delay(duration, function()
+			if toast and toast.Parent then
+				local outTween = TweenService:Create(toast, FastOut, { Position = UDim2.fromOffset(cardWidth + 16, 0) })
+				outTween:Play()
+				outTween.Completed:Wait()
+			end
+			if holder and holder.Parent then
+				holder:Destroy()
+			end
+		end)
+	end
+
 	function window:SetAccent(newColor)
 		if typeof(newColor) ~= "Color3" then
 			return
@@ -595,7 +737,7 @@ function Library:CreateWindow(options)
 				PaddingTop = UDim.new(0, 12),
 				PaddingLeft = UDim.new(0, 12),
 				PaddingRight = UDim.new(0, 12),
-				PaddingBottom = UDim.new(0, 34),
+				PaddingBottom = UDim.new(0, 38),
 			}),
 		})
 
@@ -1364,7 +1506,6 @@ function Library:CreateWindow(options)
 				Parent = topRow,
 			})
 
-			-- Quick Preset Dots
 			local swatchRow = create("Frame", {
 				BackgroundTransparency = 1,
 				Position = UDim2.new(0.42, 0, 0.5, -8),
@@ -1380,7 +1521,6 @@ function Library:CreateWindow(options)
 				}),
 			})
 
-			-- Expand / Preview Pill
 			local previewBtn = create("TextButton", {
 				Text = "",
 				BackgroundColor3 = currentColor,
@@ -1395,7 +1535,6 @@ function Library:CreateWindow(options)
 
 			addTouchAnimation(previewBtn, 0.92, nil, nil)
 
-			-- Expanded Picker Panel
 			local pickerBody = create("Frame", {
 				BackgroundColor3 = Theme.Sidebar,
 				Position = UDim2.fromOffset(10, collapsedHeight + 2),
@@ -1406,7 +1545,6 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0.2),
 			})
 
-			-- 2D Saturation (X) / Value (Y) Box
 			local svBox = create("Frame", {
 				Name = "SVBox",
 				BackgroundColor3 = Color3.fromHSV(h, 1, 1),
@@ -1418,7 +1556,7 @@ function Library:CreateWindow(options)
 				stroke(Theme.Stroke, 1, 0.2),
 			})
 
-			local satOverlay = create("Frame", {
+			create("Frame", {
 				Size = UDim2.fromScale(1, 1),
 				BackgroundColor3 = Color3.new(1, 1, 1),
 				BorderSizePixel = 0,
@@ -1434,7 +1572,7 @@ function Library:CreateWindow(options)
 				}),
 			})
 
-			local valOverlay = create("Frame", {
+			create("Frame", {
 				Size = UDim2.fromScale(1, 1),
 				BackgroundColor3 = Color3.new(0, 0, 0),
 				BorderSizePixel = 0,
@@ -1463,7 +1601,6 @@ function Library:CreateWindow(options)
 				stroke(Color3.new(0, 0, 0), 2, 0),
 			})
 
-			-- Rainbow Hue Bar
 			local hueBar = create("Frame", {
 				Name = "HueBar",
 				Position = UDim2.fromOffset(10, 110),
@@ -1497,7 +1634,6 @@ function Library:CreateWindow(options)
 				stroke(Color3.new(0, 0, 0), 1.5, 0),
 			})
 
-			-- Hex Input Box
 			local hexFrame = create("Frame", {
 				BackgroundColor3 = Theme.Card,
 				Position = UDim2.new(1, -96, 0, 105),
@@ -1571,7 +1707,6 @@ function Library:CreateWindow(options)
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 					draggingSV = true
 					activeSVInput = input
-					TweenService:Create(svCursor:FindFirstChildOfClass("UIStroke") or svCursor, FastOut, {}):Play()
 					updateSV(input.Position)
 				end
 			end)
@@ -1658,6 +1793,7 @@ local Win = Library:CreateWindow({
 	Title = "Kerr Hub",
 	Subtitle = "",
 	ToggleKey = Enum.KeyCode.RightShift,
+	MaxSize = Vector2.new(1280, 860),
 })
 
 local SettingsTab = Win:CreateTab("Settings")
@@ -1667,6 +1803,17 @@ SettingsTab:AddColorPicker({
 	Default = Theme.Accent,
 	ApplyToTheme = true,
 	Callback = function(color, hex)
-		print("Selected Accent:", hex, color)
+		Win:Notify({
+			Title = "Accent Updated",
+			Message = "Color set to " .. hex,
+			Duration = 2,
+			Accent = color,
+		})
 	end,
+})
+
+Win:Notify({
+	Title = "Kerr Hub",
+	Message = "UI loaded successfully.",
+	Duration = 3,
 })
