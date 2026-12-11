@@ -1,4 +1,4 @@
--- Kerr Hub UI Library (Mobile Scale + Bottom-Right Resize Grip + Lucide Icons + Draggable Round Toggle Button)
+-- Kerr Hub UI Library (Search Bar + Transparent Grip + Floating Toggle Button)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -7,72 +7,21 @@ local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 
 local function getParentGui()
-	local success, result = pcall(function()
-		return gethui and gethui()
+	local okGetHui, hui = pcall(function()
+		return typeof(gethui) == "function" and gethui() or nil
 	end)
-	if success and result then
-		return result
+	if okGetHui and hui then
+		return hui
 	end
 
-	local cgSuccess = pcall(function()
+	local okCore, core = pcall(function()
 		return CoreGui
 	end)
-	if cgSuccess and CoreGui then
-		return CoreGui
+	if okCore and core then
+		return core
 	end
 
 	return LocalPlayer:WaitForChild("PlayerGui")
-end
-
--- Built-in Lucide Roblox Asset IDs (pass either an icon name like "home" or a full "rbxassetid://..." string)
-local Icons = {
-	home = "rbxassetid://10723407389",
-	sword = "rbxassetid://10734975692",
-	swords = "rbxassetid://10734975692",
-	shield = "rbxassetid://10734951847",
-	flame = "rbxassetid://10723374276",
-	zap = "rbxassetid://10747384394",
-	target = "rbxassetid://10734977012",
-	crosshair = "rbxassetid://10709818534",
-	eye = "rbxassetid://10723346959",
-	user = "rbxassetid://10747373176",
-	users = "rbxassetid://10747374269",
-	settings = "rbxassetid://10734950309",
-	sliders = "rbxassetid://10734963400",
-	sparkles = "rbxassetid://10734964917",
-	star = "rbxassetid://10734966248",
-	rocket = "rbxassetid://10734943448",
-	compass = "rbxassetid://10709811445",
-	globe = "rbxassetid://10723404337",
-	folder = "rbxassetid://10723387563",
-	save = "rbxassetid://10734941499",
-	trash = "rbxassetid://10747362393",
-	search = "rbxassetid://10734943674",
-	bell = "rbxassetid://10709775704",
-	info = "rbxassetid://10723415903",
-	code = "rbxassetid://10709810463",
-	terminal = "rbxassetid://10734982144",
-	gamepad = "rbxassetid://10723395457",
-	crown = "rbxassetid://10709818626",
-	palette = "rbxassetid://10734910430",
-	maximize = "rbxassetid://10734886735",
-	close = "rbxassetid://10747384394",
-}
-
-local function resolveIcon(icon)
-	if not icon or icon == "" then
-		return nil
-	end
-	if type(icon) == "number" then
-		return "rbxassetid://" .. tostring(icon)
-	end
-	if type(icon) == "string" then
-		if icon:find("^rbxassetid://") or icon:find("^http") then
-			return icon
-		end
-		return Icons[string.lower(icon)]
-	end
-	return nil
 end
 
 local Theme = {
@@ -89,12 +38,11 @@ local Theme = {
 
 local Library = {}
 Library.__index = Library
-Library.Icons = Icons
 
 local function create(className, props, children)
 	local inst = Instance.new(className)
-	for k, v in pairs(props or {}) do
-		inst[k] = v
+	for prop, val in pairs(props or {}) do
+		inst[prop] = val
 	end
 	for _, child in ipairs(children or {}) do
 		child.Parent = inst
@@ -106,132 +54,84 @@ local function corner(radius)
 	return create("UICorner", { CornerRadius = UDim.new(0, radius or 8) })
 end
 
-local function stroke(color, thickness)
+local function stroke(color, thickness, transparency)
 	return create("UIStroke", {
 		Color = color or Theme.Stroke,
 		Thickness = thickness or 1,
+		Transparency = transparency or 0,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	})
 end
 
 local function makeDraggable(dragHandle, targetFrame, uiScale)
 	local dragging = false
-	local dragInput, dragStart, startPos
+	local activeInput = nil
+	local dragStart = Vector3.zero
+	local startPos = targetFrame.Position
 
 	dragHandle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
+			activeInput = input
 			dragStart = input.Position
 			startPos = targetFrame.Position
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
-				end
-			end)
 		end
 	end)
 
-	dragHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
+	dragHandle.InputEnded:Connect(function(input)
+		if input == activeInput then
+			dragging = false
+			activeInput = nil
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local scale = (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
-			local delta = (input.Position - dragStart) / scale
-			targetFrame.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
-		end
-	end)
-end
-
--- Makes a button both draggable AND clickable (ignores click if dragged past threshold)
-local function makeDraggableToggleButton(button, onClickCallback, dragThreshold)
-	dragThreshold = dragThreshold or 6
-	local dragging = false
-	local moved = false
-	local dragInput, dragStart, startPos
-
-	button.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			moved = false
-			dragStart = input.Position
-			startPos = button.Position
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					local wasMoved = moved
-					dragging = false
-					moved = false
-					if not wasMoved and onClickCallback then
-						task.spawn(onClickCallback)
-					end
-				end
-			end)
-		end
-	end)
-
-	button.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local delta = input.Position - dragStart
-			if delta.Magnitude > dragThreshold then
-				moved = true
+		if dragging and input == activeInput then
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				local scale = (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
+				local delta = (input.Position - dragStart) / scale
+				targetFrame.Position = UDim2.new(
+					startPos.X.Scale,
+					startPos.X.Offset + delta.X,
+					startPos.Y.Scale,
+					startPos.Y.Offset + delta.Y
+				)
 			end
-			button.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
 		end
 	end)
 end
 
 local function makeBottomRightResizable(gripHandle, targetFrame, uiScale, minSize, maxSize)
 	local resizing = false
-	local resizeInput, resizeStart, startSize
+	local activeInput = nil
+	local resizeStart = Vector3.zero
+	local startSize = targetFrame.Size
 
 	gripHandle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			resizing = true
+			activeInput = input
 			resizeStart = input.Position
 			startSize = targetFrame.Size
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					resizing = false
-				end
-			end)
 		end
 	end)
 
-	gripHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			resizeInput = input
+	gripHandle.InputEnded:Connect(function(input)
+		if input == activeInput then
+			resizing = false
+			activeInput = nil
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if input == resizeInput and resizing then
-			local scale = (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
-			local delta = (input.Position - resizeStart) / scale
-			local newW = math.clamp(startSize.X.Offset + delta.X, minSize.X, maxSize.X)
-			local newH = math.clamp(startSize.Y.Offset + delta.Y, minSize.Y, maxSize.Y)
-			targetFrame.Size = UDim2.fromOffset(newW, newH)
+		if resizing and input == activeInput then
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				local scale = (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
+				local delta = (input.Position - resizeStart) / scale
+				local newW = math.clamp(startSize.X.Offset + delta.X, minSize.X, maxSize.X)
+				local newH = math.clamp(startSize.Y.Offset + delta.Y, minSize.Y, maxSize.Y)
+				targetFrame.Size = UDim2.fromOffset(newW, newH)
+			end
 		end
 	end)
 end
@@ -240,14 +140,11 @@ function Library:CreateWindow(options)
 	options = options or {}
 	local titleText = options.Title or "Kerr Hub"
 	local subtitleText = options.Subtitle or "wtf.biyxznd"
-	local windowIconId = resolveIcon(options.Icon or "crown")
-	local toggleBtnIconId = resolveIcon(options.ToggleButtonIcon or options.Icon or "crown")
 	local toggleKey = options.ToggleKey or Enum.KeyCode.RightShift
-	local baseSize = options.Size or UDim2.fromOffset(590, 390)
-	local minSize = options.MinSize or Vector2.new(370, 240)
+	local baseSize = options.Size or UDim2.fromOffset(580, 380)
+	local minSize = options.MinSize or Vector2.new(380, 250)
 	local maxSize = options.MaxSize or Vector2.new(860, 620)
 	local autoMobileScale = options.AutoMobileScale ~= false
-	local showToggleButton = options.ShowToggleButton ~= false
 
 	local parentGui = getParentGui()
 	local existing = parentGui:FindFirstChild("KerrHub_UI")
@@ -262,6 +159,25 @@ function Library:CreateWindow(options)
 		Parent = parentGui,
 	})
 
+	-- Floating Toggle Button (works on mobile & desktop)
+	local toggleButton = create("TextButton", {
+		Name = "FloatingToggleButton",
+		Text = "Kerr UI",
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = Theme.Text,
+		BackgroundColor3 = Theme.Sidebar,
+		BackgroundTransparency = 0.1,
+		Size = UDim2.fromOffset(78, 32),
+		Position = UDim2.new(0, 16, 0.5, -16),
+		ZIndex = 30,
+		AutoButtonColor = false,
+		Parent = screenGui,
+	}, {
+		corner(8),
+		stroke(Theme.Accent, 1, 0.25),
+	})
+
 	local mainFrame = create("Frame", {
 		Name = "MainFrame",
 		Size = baseSize,
@@ -272,7 +188,7 @@ function Library:CreateWindow(options)
 		Parent = screenGui,
 	}, {
 		corner(12),
-		stroke(Theme.Stroke, 1),
+		stroke(Theme.Stroke, 1, 0),
 	})
 
 	local uiScale = create("UIScale", {
@@ -283,7 +199,7 @@ function Library:CreateWindow(options)
 	local manualScaleOverride = nil
 
 	local function applyResponsiveScale()
-		if manualScaleOverride then
+		if manualScaleOverride ~= nil then
 			uiScale.Scale = manualScaleOverride
 			return
 		end
@@ -293,13 +209,14 @@ function Library:CreateWindow(options)
 			return
 		end
 
-		local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-		local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+		local cam = workspace.CurrentCamera
+		local viewport = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		local isTouchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 		local fitW = (viewport.X - 24) / math.max(mainFrame.Size.X.Offset, 1)
 		local fitH = (viewport.Y - 24) / math.max(mainFrame.Size.Y.Offset, 1)
 		local fitScale = math.min(fitW, fitH, 1)
 
-		if isTouch or viewport.X < 700 then
+		if isTouchOnly or viewport.X < 700 then
 			uiScale.Scale = math.clamp(math.min(fitScale, 0.85), 0.55, 1)
 		else
 			uiScale.Scale = math.clamp(fitScale, 0.65, 1)
@@ -330,31 +247,6 @@ function Library:CreateWindow(options)
 		Parent = header,
 	})
 
-	local titleOffsetX = 16
-	if windowIconId then
-		local logoBadge = create("Frame", {
-			Size = UDim2.fromOffset(30, 30),
-			Position = UDim2.fromOffset(12, 9),
-			BackgroundColor3 = Theme.Card,
-			BorderSizePixel = 0,
-			Parent = header,
-		}, {
-			corner(8),
-			stroke(Theme.Stroke, 1),
-		})
-
-		create("ImageLabel", {
-			Image = windowIconId,
-			ImageColor3 = Theme.Accent,
-			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(18, 18),
-			Position = UDim2.fromOffset(6, 6),
-			Parent = logoBadge,
-		})
-
-		titleOffsetX = 50
-	end
-
 	create("TextLabel", {
 		Text = titleText,
 		Font = Enum.Font.GothamBold,
@@ -362,8 +254,8 @@ function Library:CreateWindow(options)
 		TextColor3 = Theme.Text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(titleOffsetX, 8),
-		Size = UDim2.new(0.6, 0, 0, 18),
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.new(0.45, 0, 0, 18),
 		Parent = header,
 	})
 
@@ -374,9 +266,49 @@ function Library:CreateWindow(options)
 		TextColor3 = Theme.SubText,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(titleOffsetX, 25),
-		Size = UDim2.new(0.6, 0, 0, 14),
+		Position = UDim2.fromOffset(16, 25),
+		Size = UDim2.new(0.45, 0, 0, 14),
 		Parent = header,
+	})
+
+	-- Small Search Bar with Magnifying Glass Icon
+	local searchBoxFrame = create("Frame", {
+		Name = "SearchBar",
+		BackgroundColor3 = Theme.Card,
+		Size = UDim2.fromOffset(168, 28),
+		Position = UDim2.new(1, -216, 0.5, -14),
+		Parent = header,
+	}, {
+		corner(7),
+		stroke(Theme.Stroke, 1, 0),
+	})
+
+	local searchIcon = create("TextLabel", {
+		Name = "SearchIcon",
+		Text = "🔍",
+		Font = Enum.Font.GothamBold,
+		TextSize = 11,
+		TextColor3 = Theme.SubText,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(6, 0),
+		Size = UDim2.fromOffset(18, 28),
+		Parent = searchBoxFrame,
+	})
+
+	local searchInput = create("TextBox", {
+		Name = "SearchInput",
+		Text = "",
+		PlaceholderText = "Search...",
+		PlaceholderColor3 = Theme.SubText,
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(26, 0),
+		Size = UDim2.new(1, -30, 1, 0),
+		Parent = searchBoxFrame,
 	})
 
 	local closeBtn = create("TextButton", {
@@ -391,13 +323,27 @@ function Library:CreateWindow(options)
 		Parent = header,
 	}, {
 		corner(6),
-		stroke(Theme.Stroke, 1),
+		stroke(Theme.Stroke, 1, 0),
 	})
 
+	local function setWindowVisible(isVisible)
+		mainFrame.Visible = not not isVisible
+		toggleButton.BackgroundColor3 = mainFrame.Visible and Theme.Sidebar or Theme.Accent
+	end
+
+	closeBtn.MouseButton1Click:Connect(function()
+		setWindowVisible(false)
+	end)
+
+	toggleButton.MouseButton1Click:Connect(function()
+		setWindowVisible(not mainFrame.Visible)
+	end)
+
 	makeDraggable(header, mainFrame, uiScale)
+	makeDraggable(toggleButton, toggleButton, nil)
 
 	-- Sidebar
-	local sidebarWidth = 156
+	local sidebarWidth = 148
 	local sidebar = create("Frame", {
 		Name = "Sidebar",
 		Size = UDim2.new(0, sidebarWidth, 1, -48),
@@ -430,110 +376,72 @@ function Library:CreateWindow(options)
 		Parent = mainFrame,
 	})
 
-	-- Bottom-Right Corner Grab / Resize Handle with Lucide Maximize Icon
+	-- Transparent Bottom-Right Corner Resize Grip
 	local resizeGrip = create("TextButton", {
 		Name = "BottomRightResizeGrip",
-		Text = "",
+		Text = "◢",
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		TextColor3 = Theme.SubText,
+		TextTransparency = 0.35,
 		BackgroundColor3 = Theme.Card,
-		BackgroundTransparency = 0.2,
-		Size = UDim2.fromOffset(22, 22),
-		Position = UDim2.new(1, -24, 1, -24),
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(20, 20),
+		Position = UDim2.new(1, -22, 1, -22),
 		ZIndex = 20,
 		AutoButtonColor = false,
 		Parent = mainFrame,
 	}, {
 		corner(5),
-		stroke(Theme.Stroke, 1),
-	})
-
-	local gripIcon = create("ImageLabel", {
-		Image = resolveIcon("maximize"),
-		ImageColor3 = Theme.SubText,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(13, 13),
-		Position = UDim2.fromOffset(4, 4),
-		ZIndex = 21,
-		Parent = resizeGrip,
 	})
 
 	resizeGrip.MouseEnter:Connect(function()
-		TweenService:Create(gripIcon, TweenInfo.new(0.12), { ImageColor3 = Theme.Accent }):Play()
-		TweenService:Create(resizeGrip, TweenInfo.new(0.12), { BackgroundColor3 = Theme.CardHover }):Play()
+		TweenService:Create(resizeGrip, TweenInfo.new(0.12), {
+			TextColor3 = Theme.Accent,
+			TextTransparency = 0,
+			BackgroundTransparency = 0.55,
+		}):Play()
+		searchIcon.TextColor3 = Theme.Accent
 	end)
 
 	resizeGrip.MouseLeave:Connect(function()
-		TweenService:Create(gripIcon, TweenInfo.new(0.12), { ImageColor3 = Theme.SubText }):Play()
-		TweenService:Create(resizeGrip, TweenInfo.new(0.12), { BackgroundColor3 = Theme.Card }):Play()
+		TweenService:Create(resizeGrip, TweenInfo.new(0.12), {
+			TextColor3 = Theme.SubText,
+			TextTransparency = 0.35,
+			BackgroundTransparency = 1,
+		}):Play()
 	end)
 
 	makeBottomRightResizable(resizeGrip, mainFrame, uiScale, minSize, maxSize)
 
-	-- Draggable Round Toggle Button
-	local roundToggleBtn = create("TextButton", {
-		Name = "RoundToggleButton",
-		Text = "",
-		Visible = showToggleButton,
-		Size = UDim2.fromOffset(46, 46),
-		Position = options.ToggleButtonPosition or UDim2.new(0, 20, 0.5, -23),
-		BackgroundColor3 = Theme.Sidebar,
-		ZIndex = 50,
-		AutoButtonColor = false,
-		Parent = screenGui,
-	}, {
-		corner(23), -- Circular pill/round figure (half of 46px)
-		stroke(Theme.Accent, 2),
-	})
-
-	local roundBtnIcon = create("ImageLabel", {
-		Image = toggleBtnIconId or resolveIcon("crown"),
-		ImageColor3 = Theme.Text,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(22, 22),
-		Position = UDim2.fromOffset(12, 12),
-		ZIndex = 51,
-		Parent = roundToggleBtn,
-	})
-
-	local function refreshToggleVisuals()
-		local isOpen = mainFrame.Visible
-		TweenService:Create(roundToggleBtn, TweenInfo.new(0.15), {
-			BackgroundColor3 = isOpen and Theme.Accent or Theme.Sidebar,
-		}):Play()
-		TweenService:Create(roundBtnIcon, TweenInfo.new(0.15), {
-			ImageColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Theme.Accent,
-		}):Play()
-	end
-
-	local function toggleWindow(forceState)
-		if forceState ~= nil then
-			mainFrame.Visible = not not forceState
-		else
-			mainFrame.Visible = not mainFrame.Visible
-		end
-		refreshToggleVisuals()
-	end
-
-	closeBtn.MouseButton1Click:Connect(function()
-		toggleWindow(false)
-	end)
-
-	makeDraggableToggleButton(roundToggleBtn, function()
-		toggleWindow()
-	end)
-
-	refreshToggleVisuals()
-
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if not gameProcessed and input.KeyCode == toggleKey then
-			toggleWindow()
+			setWindowVisible(not mainFrame.Visible)
 		end
 	end)
 
 	local window = {
 		Tabs = {},
 		ActiveTab = nil,
-		ToggleButton = roundToggleBtn,
 	}
+
+	local function applySearchFilter()
+		local query = string.lower(searchInput.Text or "")
+		for _, tabObj in ipairs(window.Tabs) do
+			for _, entry in ipairs(tabObj._items) do
+				if query == "" or string.find(string.lower(entry.Label), query, 1, true) then
+					entry.Frame.Visible = true
+				else
+					entry.Frame.Visible = false
+				end
+			end
+		end
+	end
+
+	searchInput:GetPropertyChangedSignal("Text"):Connect(function()
+		searchIcon.TextColor3 = (searchInput.Text ~= "") and Theme.Accent or Theme.SubText
+		applySearchFilter()
+	end)
 
 	function window:SetScale(scaleValue)
 		if scaleValue == nil then
@@ -544,16 +452,11 @@ function Library:CreateWindow(options)
 		applyResponsiveScale()
 	end
 
-	function window:SetToggleButtonVisible(visible)
-		roundToggleBtn.Visible = not not visible
+	function window:SetVisible(isVisible)
+		setWindowVisible(isVisible)
 	end
 
-	-- CreateTab supports either: window:CreateTab("Combat", "sword") OR window:CreateTab({ Name = "Combat", Icon = "sword" })
-	function window:CreateTab(tabNameOrCfg, optionalIcon)
-		local tabName = type(tabNameOrCfg) == "table" and (tabNameOrCfg.Name or "Tab") or tostring(tabNameOrCfg)
-		local rawIcon = type(tabNameOrCfg) == "table" and tabNameOrCfg.Icon or optionalIcon
-		local iconAsset = resolveIcon(rawIcon)
-
+	function window:CreateTab(tabName)
 		local page = create("ScrollingFrame", {
 			Name = tabName .. "_Page",
 			Size = UDim2.new(1, 0, 1, 0),
@@ -580,7 +483,10 @@ function Library:CreateWindow(options)
 
 		local tabBtn = create("TextButton", {
 			Name = tabName .. "_Tab",
-			Text = "",
+			Text = tabName,
+			Font = Enum.Font.GothamMedium,
+			TextSize = 13,
+			TextColor3 = Theme.SubText,
 			BackgroundColor3 = Theme.Sidebar,
 			Size = UDim2.new(1, 0, 0, 34),
 			AutoButtonColor = false,
@@ -589,46 +495,17 @@ function Library:CreateWindow(options)
 			corner(7),
 		})
 
-		local tabIcon = nil
-		if iconAsset then
-			tabIcon = create("ImageLabel", {
-				Image = iconAsset,
-				ImageColor3 = Theme.SubText,
-				BackgroundTransparency = 1,
-				Size = UDim2.fromOffset(16, 16),
-				Position = UDim2.fromOffset(10, 9),
-				Parent = tabBtn,
-			})
-		end
-
-		local tabLabel = create("TextLabel", {
-			Text = tabName,
-			Font = Enum.Font.GothamMedium,
-			TextSize = 13,
-			TextColor3 = Theme.SubText,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(iconAsset and 34 or 12, 0),
-			Size = UDim2.new(1, iconAsset and -40 or -18, 1, 0),
-			Parent = tabBtn,
-		})
-
 		local function selectTab()
 			for _, t in ipairs(window.Tabs) do
 				t.Page.Visible = false
 				t.Button.BackgroundColor3 = Theme.Sidebar
-				t.Label.TextColor3 = Theme.SubText
-				if t.Icon then
-					t.Icon.ImageColor3 = Theme.SubText
-				end
+				t.Button.TextColor3 = Theme.SubText
 			end
 			page.Visible = true
 			tabBtn.BackgroundColor3 = Theme.Card
-			tabLabel.TextColor3 = Theme.Text
-			if tabIcon then
-				tabIcon.ImageColor3 = Theme.Accent
-			end
+			tabBtn.TextColor3 = Theme.Text
 			window.ActiveTab = tabName
+			applySearchFilter()
 		end
 
 		tabBtn.MouseButton1Click:Connect(selectTab)
@@ -637,8 +514,7 @@ function Library:CreateWindow(options)
 			Name = tabName,
 			Page = page,
 			Button = tabBtn,
-			Label = tabLabel,
-			Icon = tabIcon,
+			_items = {},
 		}
 		table.insert(window.Tabs, tabObj)
 
@@ -646,41 +522,16 @@ function Library:CreateWindow(options)
 			selectTab()
 		end
 
-		function tabObj:AddSection(sectionTitle, sectionIcon)
-			local iconId = resolveIcon(sectionIcon)
-			local row = create("Frame", {
-				BackgroundTransparency = 1,
-				Size = UDim2.new(1, 0, 0, 22),
-				Parent = page,
-			})
-
-			if iconId then
-				create("ImageLabel", {
-					Image = iconId,
-					ImageColor3 = Theme.Accent,
-					BackgroundTransparency = 1,
-					Size = UDim2.fromOffset(14, 14),
-					Position = UDim2.fromOffset(2, 4),
-					Parent = row,
-				})
-			end
-
-			create("TextLabel", {
-				Text = string.upper(sectionTitle or "SECTION"),
-				Font = Enum.Font.GothamBold,
-				TextSize = 11,
-				TextColor3 = Theme.SubText,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(iconId and 20 or 2, 0),
-				Size = UDim2.new(1, -24, 1, 0),
-				Parent = row,
+		local function registerItem(frame, itemLabel)
+			table.insert(tabObj._items, {
+				Frame = frame,
+				Label = tostring(itemLabel or ""),
 			})
 		end
 
 		function tabObj:AddButton(cfg)
 			cfg = cfg or {}
-			local iconId = resolveIcon(cfg.Icon)
+			local itemName = cfg.Name or "Button"
 
 			local btnCard = create("TextButton", {
 				Text = "",
@@ -690,29 +541,18 @@ function Library:CreateWindow(options)
 				Parent = page,
 			}, {
 				corner(8),
-				stroke(Theme.Stroke, 1),
+				stroke(Theme.Stroke, 1, 0),
 			})
 
-			if iconId then
-				create("ImageLabel", {
-					Image = iconId,
-					ImageColor3 = Theme.Accent,
-					BackgroundTransparency = 1,
-					Size = UDim2.fromOffset(16, 16),
-					Position = UDim2.fromOffset(12, 11),
-					Parent = btnCard,
-				})
-			end
-
 			create("TextLabel", {
-				Text = cfg.Name or "Button",
+				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(iconId and 36 or 12, 0),
-				Size = UDim2.new(1, -90, 1, 0),
+				Position = UDim2.fromOffset(12, 0),
+				Size = UDim2.new(1, -80, 1, 0),
 				Parent = btnCard,
 			})
 
@@ -739,13 +579,14 @@ function Library:CreateWindow(options)
 				end
 			end)
 
+			registerItem(btnCard, itemName)
 			return btnCard
 		end
 
 		function tabObj:AddToggle(cfg)
 			cfg = cfg or {}
+			local itemName = cfg.Name or "Toggle"
 			local state = cfg.Default == true
-			local iconId = resolveIcon(cfg.Icon)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
@@ -753,30 +594,18 @@ function Library:CreateWindow(options)
 				Parent = page,
 			}, {
 				corner(8),
-				stroke(Theme.Stroke, 1),
+				stroke(Theme.Stroke, 1, 0),
 			})
 
-			local itemIcon = nil
-			if iconId then
-				itemIcon = create("ImageLabel", {
-					Image = iconId,
-					ImageColor3 = state and Theme.Accent or Theme.SubText,
-					BackgroundTransparency = 1,
-					Size = UDim2.fromOffset(16, 16),
-					Position = UDim2.fromOffset(12, 11),
-					Parent = card,
-				})
-			end
-
 			create("TextLabel", {
-				Text = cfg.Name or "Toggle",
+				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(iconId and 36 or 12, 0),
-				Size = UDim2.new(1, -90, 1, 0),
+				Position = UDim2.fromOffset(12, 0),
+				Size = UDim2.new(1, -70, 1, 0),
 				Parent = card,
 			})
 
@@ -808,11 +637,6 @@ function Library:CreateWindow(options)
 				TweenService:Create(knob, TweenInfo.new(0.15), {
 					Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
 				}):Play()
-				if itemIcon then
-					TweenService:Create(itemIcon, TweenInfo.new(0.15), {
-						ImageColor3 = state and Theme.Accent or Theme.SubText,
-					}):Play()
-				end
 
 				if fireCallback and cfg.Callback then
 					task.spawn(cfg.Callback, state)
@@ -823,6 +647,7 @@ function Library:CreateWindow(options)
 				setState(not state, true)
 			end)
 
+			registerItem(card, itemName)
 			return {
 				Set = function(_, v)
 					setState(v, true)
@@ -835,10 +660,13 @@ function Library:CreateWindow(options)
 
 		function tabObj:AddSlider(cfg)
 			cfg = cfg or {}
-			local minVal = cfg.Min or 0
-			local maxVal = cfg.Max or 100
-			local value = math.clamp(cfg.Default or minVal, minVal, maxVal)
-			local iconId = resolveIcon(cfg.Icon)
+			local itemName = cfg.Name or "Slider"
+			local minVal = tonumber(cfg.Min) or 0
+			local maxVal = tonumber(cfg.Max) or 100
+			if maxVal <= minVal then
+				maxVal = minVal + 1
+			end
+			local value = math.clamp(tonumber(cfg.Default) or minVal, minVal, maxVal)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
@@ -846,28 +674,17 @@ function Library:CreateWindow(options)
 				Parent = page,
 			}, {
 				corner(8),
-				stroke(Theme.Stroke, 1),
+				stroke(Theme.Stroke, 1, 0),
 			})
 
-			if iconId then
-				create("ImageLabel", {
-					Image = iconId,
-					ImageColor3 = Theme.Accent,
-					BackgroundTransparency = 1,
-					Size = UDim2.fromOffset(14, 14),
-					Position = UDim2.fromOffset(12, 8),
-					Parent = card,
-				})
-			end
-
 			create("TextLabel", {
-				Text = cfg.Name or "Slider",
+				Text = itemName,
 				Font = Enum.Font.GothamMedium,
 				TextSize = 13,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(iconId and 32 or 12, 6),
+				Position = UDim2.fromOffset(12, 6),
 				Size = UDim2.new(0.6, 0, 0, 18),
 				Parent = card,
 			})
@@ -895,18 +712,20 @@ function Library:CreateWindow(options)
 
 			local fill = create("Frame", {
 				BackgroundColor3 = Theme.Accent,
-				Size = UDim2.fromScale((value - minVal) / math.max(maxVal - minVal, 1), 1),
+				Size = UDim2.fromScale((value - minVal) / (maxVal - minVal), 1),
 				Parent = track,
 			}, {
 				corner(3),
 			})
 
 			local sliding = false
+			local activeSlideInput = nil
+
 			local function updateFromX(inputX)
 				local rel = math.clamp((inputX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
 				local rounded = math.floor((minVal + (maxVal - minVal) * rel) + 0.5)
 				value = rounded
-				fill.Size = UDim2.fromScale((value - minVal) / math.max(maxVal - minVal, 1), 1)
+				fill.Size = UDim2.fromScale((value - minVal) / (maxVal - minVal), 1)
 				valueLabel.Text = tostring(value)
 				if cfg.Callback then
 					task.spawn(cfg.Callback, value)
@@ -916,26 +735,31 @@ function Library:CreateWindow(options)
 			track.InputBegan:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 					sliding = true
+					activeSlideInput = input
 					updateFromX(input.Position.X)
 				end
 			end)
 
 			UserInputService.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				if input == activeSlideInput then
 					sliding = false
+					activeSlideInput = nil
 				end
 			end)
 
 			UserInputService.InputChanged:Connect(function(input)
-				if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-					updateFromX(input.Position.X)
+				if sliding and input == activeSlideInput then
+					if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+						updateFromX(input.Position.X)
+					end
 				end
 			end)
 
+			registerItem(card, itemName)
 			return {
 				Set = function(_, v)
-					value = math.clamp(v, minVal, maxVal)
-					fill.Size = UDim2.fromScale((value - minVal) / math.max(maxVal - minVal, 1), 1)
+					value = math.clamp(tonumber(v) or minVal, minVal, maxVal)
+					fill.Size = UDim2.fromScale((value - minVal) / (maxVal - minVal), 1)
 					valueLabel.Text = tostring(value)
 				end,
 				Get = function()
@@ -954,51 +778,61 @@ end
 local Win = Library:CreateWindow({
 	Title = "Kerr Hub",
 	Subtitle = "wtf.biyxznd",
-	Icon = "crown",
-	ToggleButtonIcon = "crown",
-	ShowToggleButton = true,
 	ToggleKey = Enum.KeyCode.RightShift,
 	AutoMobileScale = true,
 })
 
-local CombatTab = Win:CreateTab("Combat", "sword")
-CombatTab:AddSection("Main Features", "flame")
-
-CombatTab:AddToggle({
-	Name = "Auto Action",
-	Icon = "zap",
+local MainTab = Win:CreateTab("Main")
+MainTab:AddToggle({
+	Name = "Auto Collect",
 	Default = false,
 	Callback = function(enabled)
-		print("Auto Action:", enabled)
+		print("Auto Collect:", enabled)
 	end,
 })
 
-CombatTab:AddSlider({
-	Name = "Reach / Range",
-	Icon = "target",
-	Min = 5,
-	Max = 50,
-	Default = 20,
+MainTab:AddSlider({
+	Name = "WalkSpeed",
+	Min = 16,
+	Max = 120,
+	Default = 16,
 	Callback = function(val)
-		print("Range:", val)
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.WalkSpeed = val
+		end
 	end,
 })
 
-local SettingsTab = Win:CreateTab("Settings", "settings")
-SettingsTab:AddToggle({
-	Name = "Show Floating Round Button",
-	Icon = "eye",
-	Default = true,
-	Callback = function(enabled)
-		Win:SetToggleButtonVisible(enabled)
+MainTab:AddButton({
+	Name = "Reset Camera",
+	Callback = function()
+		local cam = workspace.CurrentCamera
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if cam and hum then
+			cam.CameraType = Enum.CameraType.Custom
+			cam.CameraSubject = hum
+		end
 	end,
 })
 
+local SettingsTab = Win:CreateTab("Settings")
 SettingsTab:AddToggle({
-	Name = "Force Mobile Scale (0.75x)",
-	Icon = "sliders",
+	Name = "Mobile Scale (0.75x)",
 	Default = false,
 	Callback = function(enabled)
 		Win:SetScale(enabled and 0.75 or nil)
+	end,
+})
+
+SettingsTab:AddSlider({
+	Name = "UI Scale (%)",
+	Min = 60,
+	Max = 125,
+	Default = 100,
+	Callback = function(val)
+		Win:SetScale(val / 100)
 	end,
 })
