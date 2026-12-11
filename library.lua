@@ -1,10 +1,12 @@
--- Kerr Hub UI Library (No Main Tab Features + No Transparency + Bigger Menu on Open + Unique Slider + Color Picker + Reset + Big Resize Grip + Max 3 2D Notifications)
+-- Kerr Hub UI Library (Custom Toggle Logo from GitHub + Big Open Menu + No Main Tab Features + No Transparency + Unique Slider + Color Picker + Reset + Max 3 2D Notifications)
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
+
+local CUSTOM_TOGGLE_LOGO_URL = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/SAVE_20261212_022758.jpg"
 
 local function getParentGui()
 	local okGetHui, hui = pcall(function()
@@ -22,6 +24,38 @@ local function getParentGui()
 	end
 
 	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function loadCustomImageAsset(url, cacheFileName)
+	if type(url) ~= "string" or url == "" then
+		return nil
+	end
+
+	local hasHttp = pcall(function()
+		return typeof(game.HttpGet) == "function"
+	end)
+	local hasWrite = typeof(writefile) == "function"
+	local hasCustomAsset = typeof(getcustomasset) == "function"
+
+	if hasHttp and hasWrite and hasCustomAsset then
+		local ok, assetId = pcall(function()
+			local body = game:HttpGet(url)
+			if type(body) == "string" and #body > 0 then
+				if not isfolder("KerrHub_Assets") and typeof(makefolder) == "function" then
+					pcall(makefolder, "KerrHub_Assets")
+				end
+				local filePath = "KerrHub_Assets/" .. tostring(cacheFileName or "toggle_logo.jpg")
+				writefile(filePath, body)
+				return getcustomasset(filePath)
+			end
+			return nil
+		end)
+		if ok and type(assetId) == "string" and assetId ~= "" then
+			return assetId
+		end
+	end
+
+	return nil
 end
 
 local DefaultTheme = {
@@ -259,6 +293,7 @@ function Library:CreateWindow(options)
 	local minSize = options.MinSize or Vector2.new(420, 280)
 	local maxSize = options.MaxSize or Vector2.new(1280, 860)
 	local defaultAccent = typeof(options.Accent) == "Color3" and options.Accent or DefaultTheme.Accent
+	local toggleLogoUrl = options.ToggleLogoUrl or CUSTOM_TOGGLE_LOGO_URL
 	Theme.Accent = defaultAccent
 
 	local parentGui = getParentGui()
@@ -311,8 +346,9 @@ function Library:CreateWindow(options)
 		TextColor3 = Theme.Text,
 		BackgroundColor3 = Theme.Sidebar,
 		BackgroundTransparency = 0,
-		Size = UDim2.fromOffset(52, 52),
-		Position = UDim2.new(0, 18, 0.5, -26),
+		ClipsDescendants = true,
+		Size = UDim2.fromOffset(56, 56),
+		Position = UDim2.new(0, 18, 0.5, -28),
 		ZIndex = 30,
 		Active = true,
 		AutoButtonColor = false,
@@ -321,6 +357,28 @@ function Library:CreateWindow(options)
 		corner("round"),
 		stroke(Theme.Accent, 2, 0.1),
 	})
+
+	local toggleLogoImage = create("ImageLabel", {
+		Name = "ToggleLogoImage",
+		Image = "",
+		ScaleType = Enum.ScaleType.Crop,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		ZIndex = 31,
+		Parent = toggleButton,
+	}, {
+		corner("round"),
+	})
+
+	task.spawn(function()
+		local customAsset = loadCustomImageAsset(toggleLogoUrl, "kerrhub_toggle_logo.jpg")
+		if customAsset and toggleLogoImage and toggleLogoImage.Parent then
+			toggleLogoImage.Image = customAsset
+			toggleLogoImage.Visible = true
+			toggleButton.Text = ""
+		end
+	end)
 
 	local toggleStroke = toggleButton:FindFirstChildOfClass("UIStroke")
 	local toggleScale = create("UIScale", { Scale = 1, Parent = toggleButton })
@@ -629,6 +687,15 @@ function Library:CreateWindow(options)
 
 	function window:SetVisible(isVisible)
 		setWindowVisible(isVisible)
+	end
+
+	function window:SetToggleLogo(url)
+		local customAsset = loadCustomImageAsset(url, "kerrhub_toggle_logo.jpg")
+		if customAsset then
+			toggleLogoImage.Image = customAsset
+			toggleLogoImage.Visible = true
+			toggleButton.Text = ""
+		end
 	end
 
 	function window:SetSize(width, height)
@@ -2042,11 +2109,12 @@ function Library:CreateWindow(options)
 	return window
 end
 
--- Example usage (Settings only, no Main tab features, no transparency)
+-- Example usage (Settings only, no Main tab features, no transparency, custom toggle logo)
 local Win = Library:CreateWindow({
 	Title = "Kerr Hub",
 	Subtitle = "",
 	ToggleKey = Enum.KeyCode.RightShift,
+	ToggleLogoUrl = CUSTOM_TOGGLE_LOGO_URL,
 	Size = UDim2.fromOffset(720, 460),
 	MaxSize = Vector2.new(1280, 860),
 })
