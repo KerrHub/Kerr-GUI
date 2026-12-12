@@ -1,62 +1,11 @@
--- Kerr Hub UI Library (Custom Toggle Logo from GitHub + Big Open Menu + No Main Tab Features + No Transparency + Unique Slider + Color Picker + Reset + Max 3 2D Notifications)
+-- Kerr Hub UI Library
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-
-local CUSTOM_TOGGLE_LOGO_URL = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/2f08b843f04c28f61a85d3f16544539e.jpg"
-
-local function getParentGui()
-	local okGetHui, hui = pcall(function()
-		return typeof(gethui) == "function" and gethui() or nil
-	end)
-	if okGetHui and hui then
-		return hui
-	end
-
-	local okCore, core = pcall(function()
-		return CoreGui
-	end)
-	if okCore and core then
-		return core
-	end
-
-	return LocalPlayer:WaitForChild("PlayerGui")
-end
-
-local function loadCustomImageAsset(url, cacheFileName)
-	if type(url) ~= "string" or url == "" then
-		return nil
-	end
-
-	local hasHttp = pcall(function()
-		return typeof(game.HttpGet) == "function"
-	end)
-	local hasWrite = typeof(writefile) == "function"
-	local hasCustomAsset = typeof(getcustomasset) == "function"
-
-	if hasHttp and hasWrite and hasCustomAsset then
-		local ok, assetId = pcall(function()
-			local body = game:HttpGet(url)
-			if type(body) == "string" and #body > 0 then
-				if not isfolder("KerrHub_Assets") and typeof(makefolder) == "function" then
-					pcall(makefolder, "KerrHub_Assets")
-				end
-				local filePath = "KerrHub_Assets/" .. tostring(cacheFileName or "toggle_logo.jpg")
-				writefile(filePath, body)
-				return getcustomasset(filePath)
-			end
-			return nil
-		end)
-		if ok and type(assetId) == "string" and assetId ~= "" then
-			return assetId
-		end
-	end
-
-	return nil
-end
+local TOGGLE_LOGO_URL = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/SAVE_20261212_022758.jpg"
 
 local DefaultTheme = {
 	Background = Color3.fromRGB(16, 17, 22),
@@ -66,25 +15,17 @@ local DefaultTheme = {
 	CardActive = Color3.fromRGB(38, 42, 56),
 	Stroke = Color3.fromRGB(42, 46, 60),
 	Accent = Color3.fromRGB(99, 102, 241),
+	BrandBlue = Color3.fromRGB(59, 130, 246),
 	Text = Color3.fromRGB(240, 242, 248),
 	SubText = Color3.fromRGB(150, 156, 175),
 	ToggleOff = Color3.fromRGB(52, 56, 72),
 	Disabled = Color3.fromRGB(95, 100, 118),
 }
 
-local Theme = {
-	Background = DefaultTheme.Background,
-	Sidebar = DefaultTheme.Sidebar,
-	Card = DefaultTheme.Card,
-	CardHover = DefaultTheme.CardHover,
-	CardActive = DefaultTheme.CardActive,
-	Stroke = DefaultTheme.Stroke,
-	Accent = DefaultTheme.Accent,
-	Text = DefaultTheme.Text,
-	SubText = DefaultTheme.SubText,
-	ToggleOff = DefaultTheme.ToggleOff,
-	Disabled = DefaultTheme.Disabled,
-}
+local Theme = {}
+for k, v in pairs(DefaultTheme) do
+	Theme[k] = v
+end
 
 local SmoothOut = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local PopSpring = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
@@ -92,6 +33,22 @@ local FastOut = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.
 
 local Library = {}
 Library.__index = Library
+
+local function getParentGui()
+	local okHui, hui = pcall(function()
+		return typeof(gethui) == "function" and gethui() or nil
+	end)
+	if okHui and hui then
+		return hui
+	end
+	local okCore, core = pcall(function()
+		return CoreGui
+	end)
+	if okCore and core then
+		return core
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
 
 local function create(className, props, children)
 	local inst = Instance.new(className)
@@ -135,30 +92,44 @@ local function hexToColor(hexStr)
 	if #clean ~= 6 or string.match(clean, "[^0-9A-Fa-f]") then
 		return nil
 	end
-	local r = tonumber(string.sub(clean, 1, 2), 16)
-	local g = tonumber(string.sub(clean, 3, 4), 16)
-	local b = tonumber(string.sub(clean, 5, 6), 16)
-	if not (r and g and b) then
+	return Color3.fromRGB(
+		tonumber(string.sub(clean, 1, 2), 16),
+		tonumber(string.sub(clean, 3, 4), 16),
+		tonumber(string.sub(clean, 5, 6), 16)
+	)
+end
+
+local function loadCustomImageAsset(url, cacheFileName)
+	if type(url) ~= "string" or url == "" then
 		return nil
 	end
-	return Color3.fromRGB(r, g, b)
+	local hasHttp = pcall(function()
+		return typeof(game.HttpGet) == "function"
+	end)
+	if hasHttp and typeof(writefile) == "function" and typeof(getcustomasset) == "function" then
+		local ok, assetId = pcall(function()
+			local body = game:HttpGet(url)
+			if type(body) == "string" and #body > 0 then
+				if typeof(makefolder) == "function" and (typeof(isfolder) ~= "function" or not isfolder("KerrHub_Assets")) then
+					pcall(makefolder, "KerrHub_Assets")
+				end
+				local filePath = "KerrHub_Assets/" .. tostring(cacheFileName or "toggle_logo.jpg")
+				writefile(filePath, body)
+				return getcustomasset(filePath)
+			end
+			return nil
+		end)
+		if ok and type(assetId) == "string" and assetId ~= "" then
+			return assetId
+		end
+	end
+	return nil
 end
 
 local function addTouchAnimation(guiObject, pressScale, hoverBgColor, activeBgColor, baseBgGetter)
 	local targetScale = pressScale or 0.975
-	local uiScale = guiObject:FindFirstChildOfClass("UIScale")
-	if not uiScale then
-		uiScale = create("UIScale", { Scale = 1, Parent = guiObject })
-	end
-
+	local uiScale = guiObject:FindFirstChildOfClass("UIScale") or create("UIScale", { Scale = 1, Parent = guiObject })
 	local isDown = false
-
-	local function getIdleColor()
-		if baseBgGetter then
-			return baseBgGetter()
-		end
-		return Theme.Card
-	end
 
 	guiObject.MouseEnter:Connect(function()
 		if not isDown and hoverBgColor and (guiObject:IsA("GuiButton") or guiObject:IsA("Frame")) then
@@ -170,7 +141,7 @@ local function addTouchAnimation(guiObject, pressScale, hoverBgColor, activeBgCo
 		if not isDown then
 			TweenService:Create(uiScale, SmoothOut, { Scale = 1 }):Play()
 			if hoverBgColor and (guiObject:IsA("GuiButton") or guiObject:IsA("Frame")) then
-				TweenService:Create(guiObject, FastOut, { BackgroundColor3 = getIdleColor() }):Play()
+				TweenService:Create(guiObject, FastOut, { BackgroundColor3 = baseBgGetter and baseBgGetter() or Theme.Card }):Play()
 			end
 		end
 	end)
@@ -186,57 +157,43 @@ local function addTouchAnimation(guiObject, pressScale, hoverBgColor, activeBgCo
 	end)
 
 	guiObject.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			if isDown then
-				isDown = false
-				TweenService:Create(uiScale, PopSpring, { Scale = 1 }):Play()
-				if hoverBgColor and (guiObject:IsA("GuiButton") or guiObject:IsA("Frame")) then
-					TweenService:Create(guiObject, SmoothOut, { BackgroundColor3 = hoverBgColor }):Play()
-				end
+		if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) and isDown then
+			isDown = false
+			TweenService:Create(uiScale, PopSpring, { Scale = 1 }):Play()
+			if hoverBgColor and (guiObject:IsA("GuiButton") or guiObject:IsA("Frame")) then
+				TweenService:Create(guiObject, SmoothOut, { BackgroundColor3 = hoverBgColor }):Play()
 			end
 		end
 	end)
 end
 
 local function makeDraggable(dragHandle, targetFrame, onTap)
-	local dragging = false
-	local moved = false
+	local dragging, moved = false, false
 	local activeInput = nil
 	local dragStart = Vector3.zero
 	local startPos = targetFrame.Position
 
 	dragHandle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			moved = false
-			activeInput = input
-			dragStart = input.Position
-			startPos = targetFrame.Position
+			dragging, moved, activeInput = true, false, input
+			dragStart, startPos = input.Position, targetFrame.Position
 		end
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == activeInput then
-			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-				local delta = input.Position - dragStart
-				if delta.Magnitude > 5 then
-					moved = true
-				end
-				targetFrame.Position = UDim2.new(
-					startPos.X.Scale,
-					startPos.X.Offset + delta.X,
-					startPos.Y.Scale,
-					startPos.Y.Offset + delta.Y
-				)
+		if dragging and input == activeInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 5 then
+				moved = true
 			end
+			targetFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
 		if dragging and input == activeInput then
 			local wasMoved = moved
-			dragging = false
-			activeInput = nil
+			dragging, activeInput = false, nil
 			if not wasMoved and onTap then
 				task.spawn(onTap)
 			end
@@ -252,10 +209,8 @@ local function makeBottomRightResizable(gripHandle, targetFrame, minSize, maxSiz
 
 	gripHandle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			resizing = true
-			activeInput = input
-			resizeStart = input.Position
-			startSize = targetFrame.Size
+			resizing, activeInput = true, input
+			resizeStart, startSize = input.Position, targetFrame.Size
 			if onStateChange then
 				onStateChange(true)
 			end
@@ -263,20 +218,18 @@ local function makeBottomRightResizable(gripHandle, targetFrame, minSize, maxSiz
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if resizing and input == activeInput then
-			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-				local delta = input.Position - resizeStart
-				local newW = math.clamp(startSize.X.Offset + delta.X, minSize.X, maxSize.X)
-				local newH = math.clamp(startSize.Y.Offset + delta.Y, minSize.Y, maxSize.Y)
-				targetFrame.Size = UDim2.fromOffset(newW, newH)
-			end
+		if resizing and input == activeInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - resizeStart
+			targetFrame.Size = UDim2.fromOffset(
+				math.clamp(startSize.X.Offset + delta.X, minSize.X, maxSize.X),
+				math.clamp(startSize.Y.Offset + delta.Y, minSize.Y, maxSize.Y)
+			)
 		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
 		if resizing and input == activeInput then
-			resizing = false
-			activeInput = nil
+			resizing, activeInput = false, nil
 			if onStateChange then
 				onStateChange(false)
 			end
@@ -293,7 +246,7 @@ function Library:CreateWindow(options)
 	local minSize = options.MinSize or Vector2.new(420, 280)
 	local maxSize = options.MaxSize or Vector2.new(1280, 860)
 	local defaultAccent = typeof(options.Accent) == "Color3" and options.Accent or DefaultTheme.Accent
-	local toggleLogoUrl = options.ToggleLogoUrl or CUSTOM_TOGGLE_LOGO_URL
+	local toggleLogoUrl = options.ToggleLogoUrl or TOGGLE_LOGO_URL
 	Theme.Accent = defaultAccent
 
 	local parentGui = getParentGui()
@@ -310,13 +263,11 @@ function Library:CreateWindow(options)
 	})
 
 	local accentListeners = {}
-
 	local function registerAccentElement(callback)
 		table.insert(accentListeners, callback)
 		callback(Theme.Accent)
 	end
 
-	-- Notification Stack (Max 3 Active Cards)
 	local maxNotifications = 3
 	local activeNotifications = {}
 
@@ -345,7 +296,6 @@ function Library:CreateWindow(options)
 		TextSize = 16,
 		TextColor3 = Theme.Text,
 		BackgroundColor3 = Theme.Sidebar,
-		BackgroundTransparency = 0,
 		ClipsDescendants = true,
 		Size = UDim2.fromOffset(56, 56),
 		Position = UDim2.new(0, 18, 0.5, -28),
@@ -371,14 +321,16 @@ function Library:CreateWindow(options)
 		corner("round"),
 	})
 
-	task.spawn(function()
-		local customAsset = loadCustomImageAsset(toggleLogoUrl, "kerrhub_toggle_logo.jpg")
+	local function applyToggleLogo(url)
+		local customAsset = loadCustomImageAsset(url, "kerrhub_toggle_logo.jpg")
 		if customAsset and toggleLogoImage and toggleLogoImage.Parent then
 			toggleLogoImage.Image = customAsset
 			toggleLogoImage.Visible = true
 			toggleButton.Text = ""
 		end
-	end)
+	end
+
+	task.spawn(applyToggleLogo, toggleLogoUrl)
 
 	local toggleStroke = toggleButton:FindFirstChildOfClass("UIStroke")
 	local toggleScale = create("UIScale", { Scale = 1, Parent = toggleButton })
@@ -388,7 +340,6 @@ function Library:CreateWindow(options)
 		Size = baseSize,
 		Position = UDim2.fromScale(0.5, 0.5) - UDim2.fromOffset(baseSize.X.Offset / 2, baseSize.Y.Offset / 2),
 		BackgroundColor3 = Theme.Background,
-		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = screenGui,
@@ -397,12 +348,10 @@ function Library:CreateWindow(options)
 		stroke(Theme.Stroke, 1, 0),
 	})
 
-	-- Top Header
 	local header = create("Frame", {
 		Name = "Header",
 		Size = UDim2.new(1, 0, 0, 48),
 		BackgroundColor3 = Theme.Sidebar,
-		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Active = true,
@@ -415,26 +364,61 @@ function Library:CreateWindow(options)
 		Size = UDim2.new(1, 0, 0, 12),
 		Position = UDim2.fromOffset(0, 36),
 		BackgroundColor3 = Theme.Sidebar,
-		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = header,
 	})
 
 	local hasSubtitle = subtitleText ~= ""
-
-	create("TextLabel", {
-		Text = titleText,
-		Font = Enum.Font.GothamBold,
-		TextSize = 15,
-		TextColor3 = Theme.Text,
-		TextXAlignment = Enum.TextXAlignment.Left,
+	local titleHolder = create("Frame", {
+		Name = "TitleHolder",
 		BackgroundTransparency = 1,
 		ZIndex = 4,
-		Position = hasSubtitle and UDim2.fromOffset(16, 8) or UDim2.fromOffset(16, 0),
-		Size = hasSubtitle and UDim2.new(0.45, 0, 0, 18) or UDim2.new(0.45, 0, 1, 0),
+		Position = UDim2.fromOffset(16, hasSubtitle and 8 or 0),
+		Size = UDim2.new(0.45, 0, 0, hasSubtitle and 18 or 48),
 		Parent = header,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Left,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 4),
+		}),
 	})
+
+	local firstWord, restWords = string.match(titleText, "^(%S+)%s*(.*)$")
+	create("TextLabel", {
+		Name = "BrandBlueLabel",
+		Text = firstWord or titleText,
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextColor3 = Theme.BrandBlue,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(0, 0, 1, 0),
+		LayoutOrder = 1,
+		ZIndex = 4,
+		Parent = titleHolder,
+	})
+
+	if restWords and restWords ~= "" then
+		create("TextLabel", {
+			Name = "BrandWhiteLabel",
+			Text = restWords,
+			Font = Enum.Font.GothamBold,
+			TextSize = 15,
+			TextColor3 = Theme.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			BackgroundTransparency = 1,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.new(0, 0, 1, 0),
+			LayoutOrder = 2,
+			ZIndex = 4,
+			Parent = titleHolder,
+		})
+	end
 
 	if hasSubtitle then
 		create("TextLabel", {
@@ -451,11 +435,9 @@ function Library:CreateWindow(options)
 		})
 	end
 
-	-- Search Bar with Vector Magnifying Glass Icon
 	local searchBoxFrame = create("Frame", {
 		Name = "SearchBar",
 		BackgroundColor3 = Theme.Card,
-		BackgroundTransparency = 0,
 		Size = UDim2.fromOffset(164, 28),
 		Position = UDim2.new(1, -212, 0.5, -14),
 		ZIndex = 4,
@@ -501,7 +483,6 @@ function Library:CreateWindow(options)
 		TextSize = 18,
 		TextColor3 = Theme.SubText,
 		BackgroundColor3 = Theme.Card,
-		BackgroundTransparency = 0,
 		Size = UDim2.fromOffset(28, 28),
 		Position = UDim2.new(1, -40, 0.5, -14),
 		AutoButtonColor = false,
@@ -564,45 +545,37 @@ function Library:CreateWindow(options)
 		setWindowVisible(not mainFrame.Visible)
 	end)
 
-	-- Sidebar
 	local sidebarWidth = 160
 	local sidebar = create("Frame", {
 		Name = "Sidebar",
 		Size = UDim2.new(0, sidebarWidth, 1, -48),
 		Position = UDim2.fromOffset(0, 48),
 		BackgroundColor3 = Theme.Sidebar,
-		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = mainFrame,
+	}, {
+		create("UIListLayout", {
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		create("UIPadding", {
+			PaddingTop = UDim.new(0, 10),
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
+		}),
 	})
 
-	create("UIListLayout", {
-		Padding = UDim.new(0, 6),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = sidebar,
-	})
-
-	create("UIPadding", {
-		PaddingTop = UDim.new(0, 10),
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 10),
-		Parent = sidebar,
-	})
-
-	-- Content Container
 	local contentArea = create("Frame", {
 		Name = "ContentArea",
 		Size = UDim2.new(1, -sidebarWidth, 1, -48),
 		Position = UDim2.fromOffset(sidebarWidth, 48),
 		BackgroundColor3 = Theme.Background,
-		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		ZIndex = 2,
 		Parent = mainFrame,
 	})
 
-	-- Large Bottom-Right Resize Grip
 	local resizeGrip = create("TextButton", {
 		Name = "BottomRightResizeGrip",
 		Text = "◢",
@@ -671,11 +644,7 @@ function Library:CreateWindow(options)
 		local query = string.lower(searchInput.Text or "")
 		for _, tabObj in ipairs(window.Tabs) do
 			for _, entry in ipairs(tabObj._items) do
-				if query == "" or string.find(string.lower(entry.Label), query, 1, true) then
-					entry.Frame.Visible = true
-				else
-					entry.Frame.Visible = false
-				end
+				entry.Frame.Visible = (query == "" or string.find(string.lower(entry.Label), query, 1, true) ~= nil)
 			end
 		end
 	end
@@ -690,19 +659,15 @@ function Library:CreateWindow(options)
 	end
 
 	function window:SetToggleLogo(url)
-		local customAsset = loadCustomImageAsset(url, "kerrhub_toggle_logo.jpg")
-		if customAsset then
-			toggleLogoImage.Image = customAsset
-			toggleLogoImage.Visible = true
-			toggleButton.Text = ""
-		end
+		applyToggleLogo(url)
 	end
 
 	function window:SetSize(width, height)
-		local w = math.clamp(tonumber(width) or baseSize.X.Offset, minSize.X, maxSize.X)
-		local h = math.clamp(tonumber(height) or baseSize.Y.Offset, minSize.Y, maxSize.Y)
 		TweenService:Create(mainFrame, SmoothOut, {
-			Size = UDim2.fromOffset(w, h),
+			Size = UDim2.fromOffset(
+				math.clamp(tonumber(width) or baseSize.X.Offset, minSize.X, maxSize.X),
+				math.clamp(tonumber(height) or baseSize.Y.Offset, minSize.Y, maxSize.Y)
+			),
 		}):Play()
 	end
 
@@ -762,9 +727,7 @@ function Library:CreateWindow(options)
 			dismissNotification(activeNotifications[1])
 		end
 
-		local cardWidth = 244
-		local cardHeight = 64
-
+		local cardWidth, cardHeight = 244, 64
 		local holder = create("Frame", {
 			BackgroundTransparency = 1,
 			Size = UDim2.fromOffset(cardWidth, cardHeight),
@@ -775,7 +738,6 @@ function Library:CreateWindow(options)
 		local toast = create("Frame", {
 			Name = "NotifyCard",
 			BackgroundColor3 = Color3.fromRGB(36, 38, 46),
-			BackgroundTransparency = 0,
 			Position = UDim2.fromOffset(cardWidth + 16, 0),
 			Size = UDim2.fromOffset(cardWidth, cardHeight),
 			Parent = holder,
@@ -786,7 +748,6 @@ function Library:CreateWindow(options)
 
 		local badgeBox = create("Frame", {
 			BackgroundColor3 = Color3.fromRGB(48, 51, 62),
-			BackgroundTransparency = 0,
 			Position = UDim2.fromOffset(10, 12),
 			Size = UDim2.fromOffset(30, 30),
 			Parent = toast,
@@ -872,10 +833,9 @@ function Library:CreateWindow(options)
 		table.insert(activeNotifications, entry)
 
 		TweenService:Create(toast, SmoothOut, { Position = UDim2.fromOffset(0, 0) }):Play()
-		local progressTween = TweenService:Create(barFill, TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {
+		TweenService:Create(barFill, TweenInfo.new(duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {
 			Size = UDim2.new(0, 0, 1, 0),
-		})
-		progressTween:Play()
+		}):Play()
 
 		task.spawn(function()
 			local remaining = duration
@@ -905,11 +865,11 @@ function Library:CreateWindow(options)
 			Parent = contentArea,
 		}, {
 			create("UIListLayout", {
-				Padding = UDim.new(0, 8),
+				Padding = UDim.new(0, 6),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
 			create("UIPadding", {
-				PaddingTop = UDim.new(0, 12),
+				PaddingTop = UDim.new(0, 10),
 				PaddingLeft = UDim.new(0, 12),
 				PaddingRight = UDim.new(0, 12),
 				PaddingBottom = UDim.new(0, 48),
@@ -927,7 +887,6 @@ function Library:CreateWindow(options)
 			TextSize = 13,
 			TextColor3 = Theme.SubText,
 			BackgroundColor3 = Theme.Sidebar,
-			BackgroundTransparency = 0,
 			Size = UDim2.new(1, 0, 0, 34),
 			AutoButtonColor = false,
 			ZIndex = 4,
@@ -996,19 +955,18 @@ function Library:CreateWindow(options)
 			local btnCard = create("TextButton", {
 				Text = "",
 				BackgroundColor3 = Theme.Card,
-				BackgroundTransparency = 0,
-				Size = UDim2.new(1, 0, 0, 38),
+				Size = UDim2.new(1, 0, 0, 36),
 				AutoButtonColor = false,
 				Parent = page,
 			}, {
-				corner(8),
+				corner(7),
 				stroke(Theme.Stroke, 1, 0),
 			})
 
 			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
-				TextSize = 13,
+				TextSize = 12,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
@@ -1024,7 +982,7 @@ function Library:CreateWindow(options)
 				TextColor3 = Theme.Accent,
 				BackgroundTransparency = 1,
 				Position = UDim2.new(1, -56, 0, 0),
-				Size = UDim2.fromOffset(44, 38),
+				Size = UDim2.fromOffset(44, 36),
 				Parent = btnCard,
 			})
 
@@ -1053,44 +1011,43 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
-				BackgroundTransparency = 0,
-				Size = UDim2.new(1, 0, 0, 38),
+				Size = UDim2.new(1, 0, 0, 34),
 				Parent = page,
 			}, {
-				corner(8),
+				corner(7),
 				stroke(Theme.Stroke, 1, 0),
 			})
 
 			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
-				TextSize = 13,
+				TextSize = 12,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
 				Position = UDim2.fromOffset(12, 0),
-				Size = UDim2.new(1, -70, 1, 0),
+				Size = UDim2.new(1, -66, 1, 0),
 				Parent = card,
 			})
 
 			local switch = create("TextButton", {
 				Text = "",
 				BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff,
-				Size = UDim2.fromOffset(40, 20),
-				Position = UDim2.new(1, -52, 0.5, -10),
+				Size = UDim2.fromOffset(36, 18),
+				Position = UDim2.new(1, -48, 0.5, -9),
 				AutoButtonColor = false,
 				Parent = card,
 			}, {
-				corner(10),
+				corner("round"),
 			})
 
 			local knob = create("Frame", {
-				Size = UDim2.fromOffset(16, 16),
-				Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
+				Size = UDim2.fromOffset(14, 14),
+				Position = state and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
 				BackgroundColor3 = Theme.Text,
 				Parent = switch,
 			}, {
-				corner(8),
+				corner("round"),
 			})
 
 			local knobScale = create("UIScale", { Scale = 1, Parent = knob })
@@ -1101,7 +1058,7 @@ function Library:CreateWindow(options)
 					BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff,
 				}):Play()
 				TweenService:Create(knob, PopSpring, {
-					Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
+					Position = state and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
 				}):Play()
 				TweenService:Create(knobScale, FastOut, { Scale = 1.15 }):Play()
 				task.delay(0.11, function()
@@ -1109,7 +1066,6 @@ function Library:CreateWindow(options)
 						TweenService:Create(knobScale, PopSpring, { Scale = 1 }):Play()
 					end
 				end)
-
 				if fireCallback and cfg.Callback then
 					task.spawn(cfg.Callback, state)
 				end
@@ -1153,6 +1109,7 @@ function Library:CreateWindow(options)
 			local suffix = tostring(cfg.Suffix or "")
 			local value = math.clamp(tonumber(cfg.Default) or minVal, minVal, maxVal)
 			local enabled = (cfg.Enabled == nil) and true or (cfg.Enabled == true)
+			local showToggle = (cfg.ShowToggle == nil) and true or (cfg.ShowToggle == true)
 
 			local function formatVal(num)
 				if decimals > 0 then
@@ -1163,152 +1120,121 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
-				BackgroundTransparency = 0,
-				Size = UDim2.new(1, 0, 0, 56),
+				Size = UDim2.new(1, 0, 0, 34),
 				Parent = page,
 			}, {
-				corner(9),
+				corner(7),
 				stroke(Theme.Stroke, 1, 0),
 			})
 
 			local cardStroke = card:FindFirstChildOfClass("UIStroke")
+			local rightOffset = showToggle and -98 or -54
 
 			local titleLabel = create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
-				TextSize = 13,
+				TextSize = 12,
 				TextColor3 = enabled and Theme.Text or Theme.Disabled,
 				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(12, 6),
-				Size = UDim2.new(0.52, -12, 0, 18),
+				Position = UDim2.fromOffset(12, 0),
+				Size = UDim2.new(0.42, -12, 1, 0),
 				Parent = card,
 			})
 
-			local valuePill = create("Frame", {
-				BackgroundColor3 = Theme.Sidebar,
-				BackgroundTransparency = 0,
-				Position = UDim2.new(1, -104, 0, 6),
-				Size = UDim2.fromOffset(50, 18),
-				Parent = card,
-			}, {
-				corner("round"),
-				stroke(enabled and Theme.Accent or Theme.Stroke, 1, 0),
-			})
-
-			local pillStroke = valuePill:FindFirstChildOfClass("UIStroke")
-			local pillScale = create("UIScale", { Scale = 1, Parent = valuePill })
-
-			local valueLabel = create("TextLabel", {
-				Text = formatVal(value),
-				Font = Enum.Font.GothamBold,
-				TextSize = 11,
-				TextColor3 = enabled and Theme.Accent or Theme.Disabled,
-				BackgroundTransparency = 1,
-				Size = UDim2.fromScale(1, 1),
-				Parent = valuePill,
-			})
-
-			local enableSwitch = create("TextButton", {
-				Name = "SliderToggle",
+			local trackHitBox = create("TextButton", {
+				Name = "SliderTrackHitBox",
 				Text = "",
-				BackgroundColor3 = enabled and Theme.Accent or Theme.ToggleOff,
-				Size = UDim2.fromOffset(34, 18),
-				Position = UDim2.new(1, -46, 0, 7),
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0.44, 0, 0, 0),
+				Size = UDim2.new(0.56, rightOffset, 1, 0),
 				AutoButtonColor = false,
 				Parent = card,
-			}, {
-				corner(9),
 			})
-
-			local enableKnob = create("Frame", {
-				Size = UDim2.fromOffset(14, 14),
-				Position = enabled and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2),
-				BackgroundColor3 = Theme.Text,
-				Parent = enableSwitch,
-			}, {
-				corner(7),
-			})
-
-			local enableKnobScale = create("UIScale", { Scale = 1, Parent = enableKnob })
 
 			local track = create("Frame", {
+				Name = "SliderTrack",
 				BackgroundColor3 = Theme.ToggleOff,
-				Position = UDim2.fromOffset(12, 35),
-				Size = UDim2.new(1, -24, 0, 8),
-				Parent = card,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 0, 0.5, 0),
+				Size = UDim2.new(1, 0, 0, 5),
+				BorderSizePixel = 0,
+				Parent = trackHitBox,
 			}, {
 				corner("round"),
 			})
-
-			for i = 1, 3 do
-				create("Frame", {
-					BackgroundColor3 = Theme.Text,
-					BackgroundTransparency = 0.78,
-					BorderSizePixel = 0,
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(i / 4, 0.5),
-					Size = UDim2.fromOffset(2, 4),
-					ZIndex = 2,
-					Parent = track,
-				}, {
-					corner("round"),
-				})
-			end
 
 			local initRatio = (value - minVal) / (maxVal - minVal)
 
 			local fill = create("Frame", {
+				Name = "SliderFill",
 				BackgroundColor3 = enabled and Theme.Accent or Theme.Disabled,
 				Size = UDim2.fromScale(initRatio, 1),
-				ZIndex = 3,
-				Parent = track,
-			}, {
-				corner("round"),
-				create("UIGradient", {
-					Color = ColorSequence.new({
-						ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-						ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 220, 255)),
-					}),
-				}),
-			})
-
-			local thumbHalo = create("Frame", {
-				Size = UDim2.fromOffset(20, 20),
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(initRatio, 0, 0.5, 0),
-				BackgroundColor3 = Theme.Accent,
-				BackgroundTransparency = enabled and 0.72 or 1,
-				ZIndex = 4,
+				BorderSizePixel = 0,
+				ZIndex = 2,
 				Parent = track,
 			}, {
 				corner("round"),
 			})
 
 			local thumb = create("Frame", {
-				Size = UDim2.fromOffset(13, 13),
+				Name = "SliderThumb",
+				Size = UDim2.fromOffset(12, 12),
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
+				Position = UDim2.new(initRatio, 0, 0.5, 0),
 				BackgroundColor3 = enabled and Theme.Text or Theme.Disabled,
-				ZIndex = 5,
-				Parent = thumbHalo,
+				ZIndex = 3,
+				Parent = track,
 			}, {
 				corner("round"),
-				stroke(enabled and Theme.Accent or Theme.Stroke, 2, 0),
+				stroke(enabled and Theme.Accent or Theme.Stroke, 1.5, 0),
 			})
 
 			local thumbStroke = thumb:FindFirstChildOfClass("UIStroke")
-			local thumbHaloScale = create("UIScale", { Scale = 1, Parent = thumbHalo })
+			local thumbScale = create("UIScale", { Scale = 1, Parent = thumb })
+
+			local valueLabel = create("TextLabel", {
+				Name = "SliderValue",
+				Text = formatVal(value),
+				Font = Enum.Font.GothamMedium,
+				TextSize = 11,
+				TextColor3 = enabled and Theme.Text or Theme.Disabled,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				BackgroundTransparency = 1,
+				Position = UDim2.new(1, showToggle and -90 or -48, 0, 0),
+				Size = UDim2.fromOffset(38, 34),
+				Parent = card,
+			})
+
+			local enableSwitch = create("TextButton", {
+				Name = "FeatureToggle",
+				Text = "",
+				Visible = showToggle,
+				BackgroundColor3 = enabled and Theme.Accent or Theme.ToggleOff,
+				Size = UDim2.fromOffset(36, 18),
+				Position = UDim2.new(1, -48, 0.5, -9),
+				AutoButtonColor = false,
+				Parent = card,
+			}, {
+				corner("round"),
+			})
+
+			local enableKnob = create("Frame", {
+				Size = UDim2.fromOffset(14, 14),
+				Position = enabled and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
+				BackgroundColor3 = Theme.Text,
+				Parent = enableSwitch,
+			}, {
+				corner("round"),
+			})
+
+			local enableKnobScale = create("UIScale", { Scale = 1, Parent = enableKnob })
 
 			registerAccentElement(function(newAccent)
-				thumbHalo.BackgroundColor3 = newAccent
 				if enabled then
-					valueLabel.TextColor3 = newAccent
 					enableSwitch.BackgroundColor3 = newAccent
 					fill.BackgroundColor3 = newAccent
-					if pillStroke then
-						pillStroke.Color = newAccent
-					end
 					if thumbStroke then
 						thumbStroke.Color = newAccent
 					end
@@ -1321,34 +1247,28 @@ function Library:CreateWindow(options)
 			local function applyRatioVisual(ratio, animate)
 				ratio = math.clamp(ratio, 0, 1)
 				local targetFill = UDim2.fromScale(ratio, 1)
-				local targetHalo = UDim2.new(ratio, 0, 0.5, 0)
+				local targetThumb = UDim2.new(ratio, 0, 0.5, 0)
 				if animate then
 					TweenService:Create(fill, SmoothOut, { Size = targetFill }):Play()
-					TweenService:Create(thumbHalo, SmoothOut, { Position = targetHalo }):Play()
+					TweenService:Create(thumb, SmoothOut, { Position = targetThumb }):Play()
 				else
 					fill.Size = targetFill
-					thumbHalo.Position = targetHalo
+					thumb.Position = targetThumb
 				end
 			end
 
 			local function setEnabledState(newEnabled, fireCallbacks)
 				enabled = not not newEnabled
 				if not enabled then
-					sliding = false
-					activeSlideInput = nil
-					TweenService:Create(thumbHaloScale, SmoothOut, { Scale = 1 }):Play()
-					TweenService:Create(pillScale, SmoothOut, { Scale = 1 }):Play()
+					sliding, activeSlideInput = false, nil
+					TweenService:Create(thumbScale, SmoothOut, { Scale = 1 }):Play()
 					if cardStroke then
 						TweenService:Create(cardStroke, SmoothOut, { Color = Theme.Stroke }):Play()
 					end
 				end
 
-				TweenService:Create(enableSwitch, SmoothOut, {
-					BackgroundColor3 = enabled and Theme.Accent or Theme.ToggleOff,
-				}):Play()
-				TweenService:Create(enableKnob, PopSpring, {
-					Position = enabled and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2),
-				}):Play()
+				TweenService:Create(enableSwitch, SmoothOut, { BackgroundColor3 = enabled and Theme.Accent or Theme.ToggleOff }):Play()
+				TweenService:Create(enableKnob, PopSpring, { Position = enabled and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2) }):Play()
 				TweenService:Create(enableKnobScale, FastOut, { Scale = 1.15 }):Play()
 				task.delay(0.11, function()
 					if enableKnobScale and enableKnobScale.Parent then
@@ -1356,30 +1276,12 @@ function Library:CreateWindow(options)
 					end
 				end)
 
-				TweenService:Create(titleLabel, SmoothOut, {
-					TextColor3 = enabled and Theme.Text or Theme.Disabled,
-				}):Play()
-				TweenService:Create(valueLabel, SmoothOut, {
-					TextColor3 = enabled and Theme.Accent or Theme.Disabled,
-				}):Play()
-				TweenService:Create(fill, SmoothOut, {
-					BackgroundColor3 = enabled and Theme.Accent or Theme.Disabled,
-				}):Play()
-				TweenService:Create(thumb, SmoothOut, {
-					BackgroundColor3 = enabled and Theme.Text or Theme.Disabled,
-				}):Play()
-				TweenService:Create(thumbHalo, SmoothOut, {
-					BackgroundTransparency = enabled and 0.72 or 1,
-				}):Play()
-				if pillStroke then
-					TweenService:Create(pillStroke, SmoothOut, {
-						Color = enabled and Theme.Accent or Theme.Stroke,
-					}):Play()
-				end
+				TweenService:Create(titleLabel, SmoothOut, { TextColor3 = enabled and Theme.Text or Theme.Disabled }):Play()
+				TweenService:Create(valueLabel, SmoothOut, { TextColor3 = enabled and Theme.Text or Theme.Disabled }):Play()
+				TweenService:Create(fill, SmoothOut, { BackgroundColor3 = enabled and Theme.Accent or Theme.Disabled }):Play()
+				TweenService:Create(thumb, SmoothOut, { BackgroundColor3 = enabled and Theme.Text or Theme.Disabled }):Play()
 				if thumbStroke then
-					TweenService:Create(thumbStroke, SmoothOut, {
-						Color = enabled and Theme.Accent or Theme.Stroke,
-					}):Play()
+					TweenService:Create(thumbStroke, SmoothOut, { Color = enabled and Theme.Accent or Theme.Stroke }):Play()
 				end
 
 				if fireCallbacks then
@@ -1394,10 +1296,8 @@ function Library:CreateWindow(options)
 
 			local function applyValue(newVal, animate, fireCallback)
 				value = math.clamp(tonumber(newVal) or minVal, minVal, maxVal)
-				local rounded = math.floor(value * stepScale + 0.5) / stepScale
-				value = math.clamp(rounded, minVal, maxVal)
-				local actualRatio = (value - minVal) / (maxVal - minVal)
-				applyRatioVisual(actualRatio, animate)
+				value = math.clamp(math.floor(value * stepScale + 0.5) / stepScale, minVal, maxVal)
+				applyRatioVisual((value - minVal) / (maxVal - minVal), animate)
 				valueLabel.Text = formatVal(value)
 				if fireCallback and cfg.Callback then
 					task.spawn(cfg.Callback, value, enabled)
@@ -1409,24 +1309,20 @@ function Library:CreateWindow(options)
 					return
 				end
 				local rel = math.clamp((inputX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-				local rawVal = minVal + (maxVal - minVal) * rel
-				applyValue(rawVal, animate, true)
+				applyValue(minVal + (maxVal - minVal) * rel, animate, true)
 			end
 
 			enableSwitch.MouseButton1Click:Connect(function()
 				setEnabledState(not enabled, true)
 			end)
 
-			track.InputBegan:Connect(function(input)
+			trackHitBox.InputBegan:Connect(function(input)
 				if not enabled then
 					return
 				end
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					sliding = true
-					activeSlideInput = input
-					TweenService:Create(thumbHaloScale, PopSpring, { Scale = 1.28 }):Play()
-					TweenService:Create(thumbHalo, FastOut, { BackgroundTransparency = 0.45 }):Play()
-					TweenService:Create(pillScale, PopSpring, { Scale = 1.08 }):Play()
+					sliding, activeSlideInput = true, input
+					TweenService:Create(thumbScale, PopSpring, { Scale = 1.2 }):Play()
 					if cardStroke then
 						TweenService:Create(cardStroke, FastOut, { Color = Theme.Accent }):Play()
 					end
@@ -1435,20 +1331,15 @@ function Library:CreateWindow(options)
 			end)
 
 			UserInputService.InputChanged:Connect(function(input)
-				if sliding and input == activeSlideInput then
-					if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-						updateFromX(input.Position.X, false)
-					end
+				if sliding and input == activeSlideInput and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+					updateFromX(input.Position.X, false)
 				end
 			end)
 
 			UserInputService.InputEnded:Connect(function(input)
 				if sliding and input == activeSlideInput then
-					sliding = false
-					activeSlideInput = nil
-					TweenService:Create(thumbHaloScale, PopSpring, { Scale = 1 }):Play()
-					TweenService:Create(thumbHalo, SmoothOut, { BackgroundTransparency = enabled and 0.72 or 1 }):Play()
-					TweenService:Create(pillScale, SmoothOut, { Scale = 1 }):Play()
+					sliding, activeSlideInput = false, nil
+					TweenService:Create(thumbScale, PopSpring, { Scale = 1 }):Play()
 					if cardStroke then
 						TweenService:Create(cardStroke, SmoothOut, { Color = Theme.Stroke }):Play()
 					end
@@ -1493,17 +1384,15 @@ function Library:CreateWindow(options)
 			end
 
 			local isOpen = false
-			local rowHeight = 28
-			local headerHeight = 38
+			local rowHeight, headerHeight = 28, 36
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
-				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, headerHeight),
 				ClipsDescendants = true,
 				Parent = page,
 			}, {
-				corner(8),
+				corner(7),
 				stroke(Theme.Stroke, 1, 0),
 			})
 
@@ -1518,7 +1407,7 @@ function Library:CreateWindow(options)
 			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
-				TextSize = 13,
+				TextSize = 12,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
@@ -1573,9 +1462,8 @@ function Library:CreateWindow(options)
 
 			local function setOpen(openState)
 				isOpen = not not openState
-				local expandedHeight = headerHeight + (isOpen and (#optionsList * (rowHeight + 4) + 10) or 0)
 				TweenService:Create(card, PopSpring, {
-					Size = UDim2.new(1, 0, 0, expandedHeight),
+					Size = UDim2.new(1, 0, 0, headerHeight + (isOpen and (#optionsList * (rowHeight + 4) + 10) or 0)),
 				}):Play()
 				refreshOptionsVisual()
 			end
@@ -1648,18 +1536,17 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
-				BackgroundTransparency = 0,
-				Size = UDim2.new(1, 0, 0, 38),
+				Size = UDim2.new(1, 0, 0, 36),
 				Parent = page,
 			}, {
-				corner(8),
+				corner(7),
 				stroke(Theme.Stroke, 1, 0),
 			})
 
 			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
-				TextSize = 13,
+				TextSize = 12,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
@@ -1704,8 +1591,7 @@ function Library:CreateWindow(options)
 			end)
 
 			local function setKey(newKey, fireChanged)
-				currentKey = newKey
-				listening = false
+				currentKey, listening = newKey, false
 				updateBindLabel()
 				if fireChanged and cfg.OnChange then
 					task.spawn(cfg.OnChange, currentKey)
@@ -1728,11 +1614,8 @@ function Library:CreateWindow(options)
 					end
 					return
 				end
-
-				if not gameProcessed and currentKey and input.UserInputType == Enum.UserInputType.Keyboard then
-					if input.KeyCode == currentKey and cfg.Callback then
-						task.spawn(cfg.Callback)
-					end
+				if not gameProcessed and currentKey and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == currentKey and cfg.Callback then
+					task.spawn(cfg.Callback)
 				end
 			end)
 
@@ -1755,8 +1638,7 @@ function Library:CreateWindow(options)
 
 			local h, s, v = Color3.toHSV(currentColor)
 			local isOpen = false
-			local collapsedHeight = 40
-			local expandedHeight = 206
+			local collapsedHeight, expandedHeight = 38, 204
 
 			local presetSwatches = cfg.Presets or {
 				Color3.fromRGB(239, 68, 68),
@@ -1770,12 +1652,11 @@ function Library:CreateWindow(options)
 
 			local card = create("Frame", {
 				BackgroundColor3 = Theme.Card,
-				BackgroundTransparency = 0,
 				Size = UDim2.new(1, 0, 0, collapsedHeight),
 				ClipsDescendants = true,
 				Parent = page,
 			}, {
-				corner(8),
+				corner(7),
 				stroke(Theme.Stroke, 1, 0),
 			})
 
@@ -1788,7 +1669,7 @@ function Library:CreateWindow(options)
 			create("TextLabel", {
 				Text = itemName,
 				Font = Enum.Font.GothamMedium,
-				TextSize = 13,
+				TextSize = 12,
 				TextColor3 = Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				BackgroundTransparency = 1,
@@ -1815,8 +1696,8 @@ function Library:CreateWindow(options)
 			local previewBtn = create("TextButton", {
 				Text = "",
 				BackgroundColor3 = currentColor,
-				Size = UDim2.fromOffset(36, 22),
-				Position = UDim2.new(1, -48, 0.5, -11),
+				Size = UDim2.fromOffset(36, 20),
+				Position = UDim2.new(1, -48, 0.5, -10),
 				AutoButtonColor = false,
 				Parent = topRow,
 			}, {
@@ -1828,7 +1709,6 @@ function Library:CreateWindow(options)
 
 			local pickerBody = create("Frame", {
 				BackgroundColor3 = Theme.Sidebar,
-				BackgroundTransparency = 0,
 				Position = UDim2.fromOffset(10, collapsedHeight + 2),
 				Size = UDim2.new(1, -20, 0, expandedHeight - collapsedHeight - 12),
 				Parent = card,
@@ -1928,7 +1808,6 @@ function Library:CreateWindow(options)
 
 			local hexFrame = create("Frame", {
 				BackgroundColor3 = Theme.Card,
-				BackgroundTransparency = 0,
 				Position = UDim2.new(1, -96, 0, 105),
 				Size = UDim2.fromOffset(86, 22),
 				Parent = pickerBody,
@@ -1959,7 +1838,6 @@ function Library:CreateWindow(options)
 				if applyToTheme then
 					window:SetAccent(currentColor)
 				end
-
 				if fireCallback and cfg.Callback then
 					task.spawn(cfg.Callback, currentColor, colorToHex(currentColor))
 				end
@@ -1985,38 +1863,30 @@ function Library:CreateWindow(options)
 				end
 			end
 
-			local draggingSV = false
-			local activeSVInput = nil
+			local draggingSV, draggingHue = false, false
+			local activeSVInput, activeHueInput = nil, nil
 
 			local function updateSV(pos)
-				local relX = math.clamp((pos.X - svBox.AbsolutePosition.X) / math.max(svBox.AbsoluteSize.X, 1), 0, 1)
-				local relY = math.clamp((pos.Y - svBox.AbsolutePosition.Y) / math.max(svBox.AbsoluteSize.Y, 1), 0, 1)
-				s = relX
-				v = 1 - relY
+				s = math.clamp((pos.X - svBox.AbsolutePosition.X) / math.max(svBox.AbsoluteSize.X, 1), 0, 1)
+				v = 1 - math.clamp((pos.Y - svBox.AbsolutePosition.Y) / math.max(svBox.AbsoluteSize.Y, 1), 0, 1)
+				syncColorVisuals(true)
+			end
+
+			local function updateHue(posX)
+				h = math.clamp((posX - hueBar.AbsolutePosition.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 1)
 				syncColorVisuals(true)
 			end
 
 			svBox.InputBegan:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					draggingSV = true
-					activeSVInput = input
+					draggingSV, activeSVInput = true, input
 					updateSV(input.Position)
 				end
 			end)
 
-			local draggingHue = false
-			local activeHueInput = nil
-
-			local function updateHue(posX)
-				local relX = math.clamp((posX - hueBar.AbsolutePosition.X) / math.max(hueBar.AbsoluteSize.X, 1), 0, 1)
-				h = relX
-				syncColorVisuals(true)
-			end
-
 			hueBar.InputBegan:Connect(function(input)
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-					draggingHue = true
-					activeHueInput = input
+					draggingHue, activeHueInput = true, input
 					updateHue(input.Position.X)
 				end
 			end)
@@ -2033,12 +1903,10 @@ function Library:CreateWindow(options)
 
 			UserInputService.InputEnded:Connect(function(input)
 				if input == activeSVInput then
-					draggingSV = false
-					activeSVInput = nil
+					draggingSV, activeSVInput = false, nil
 				end
 				if input == activeHueInput then
-					draggingHue = false
-					activeHueInput = nil
+					draggingHue, activeHueInput = false, nil
 				end
 			end)
 
@@ -2109,12 +1977,11 @@ function Library:CreateWindow(options)
 	return window
 end
 
--- Example usage (Settings only, no Main tab features, no transparency, custom toggle logo)
 local Win = Library:CreateWindow({
 	Title = "Kerr Hub",
 	Subtitle = "",
 	ToggleKey = Enum.KeyCode.RightShift,
-	ToggleLogoUrl = CUSTOM_TOGGLE_LOGO_URL,
+	ToggleLogoUrl = TOGGLE_LOGO_URL,
 	Size = UDim2.fromOffset(720, 460),
 	MaxSize = Vector2.new(1280, 860),
 })
@@ -2137,7 +2004,4 @@ SettingsTab:AddColorPicker({
 
 SettingsTab:AddResetButton({
 	Name = "Reset",
-	Callback = function()
-		print("Reset default accent.")
-	end,
 })
